@@ -35,9 +35,9 @@ type PaddedCell struct {
 	level       int
 }
 
-// PaddedCellFromCellID constructs a padded cell with the given padding.
-func PaddedCellFromCellID(id CellID, padding float64) *PaddedCell {
-	p := &PaddedCell{
+// paddedCellFromCellID constructs a value PaddedCell with the given padding.
+func paddedCellFromCellID(id CellID, padding float64) PaddedCell {
+	p := PaddedCell{
 		id:      id,
 		padding: padding,
 		middle:  r2.EmptyRect(),
@@ -62,16 +62,23 @@ func PaddedCellFromCellID(id CellID, padding float64) *PaddedCell {
 	return p
 }
 
-// PaddedCellFromParentIJ constructs the child of parent with the given (i,j) index.
-// The four child cells have indices of (0,0), (0,1), (1,0), (1,1), where the i and j
-// indices correspond to increasing u- and v-values respectively.
-func PaddedCellFromParentIJ(parent *PaddedCell, i, j int) *PaddedCell {
+// PaddedCellFromCellID constructs a padded cell with the given padding.
+func PaddedCellFromCellID(id CellID, padding float64) *PaddedCell {
+	p := paddedCellFromCellID(id, padding)
+	return &p
+}
+
+// childPaddedCell constructs the value child of parent with the given (i,j) index.
+func childPaddedCell(parent *PaddedCell, i, j int) PaddedCell {
 	// Compute the position and orientation of the child incrementally from the
 	// orientation of the parent.
 	pos := ijToPos[parent.orientation][2*i+j]
 
-	p := &PaddedCell{
-		id:          parent.id.Children()[pos],
+	lsb := CellID(parent.id.lsb())
+	childID := parent.id - lsb + (lsb >> 2) + CellID(pos)*(lsb>>1)
+
+	p := PaddedCell{
+		id:          childID,
 		padding:     parent.padding,
 		bound:       parent.bound,
 		orientation: parent.orientation ^ posToOrientation[pos],
@@ -98,6 +105,14 @@ func PaddedCellFromParentIJ(parent *PaddedCell, i, j int) *PaddedCell {
 	}
 
 	return p
+}
+
+// PaddedCellFromParentIJ constructs the child of parent with the given (i,j) index.
+// The four child cells have indices of (0,0), (0,1), (1,0), (1,1), where the i and j
+// indices correspond to increasing u- and v-values respectively.
+func PaddedCellFromParentIJ(parent *PaddedCell, i, j int) *PaddedCell {
+	p := childPaddedCell(parent, i, j)
+	return &p
 }
 
 // CellID returns the CellID this padded cell represents.

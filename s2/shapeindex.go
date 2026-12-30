@@ -844,6 +844,110 @@ func (s *ShapeIndex) maybeApplyUpdates() {
 	}
 }
 
+// indexBuildScratch holds temporary arenas and per-depth scratch buffers for a
+// single applyUpdatesInternal pass. Because updateEdges visits children
+// sequentially, each depth level reuses its four child edge slices without
+// reallocating, and slab sizes ramp up geometrically so small indexes avoid
+// over-allocating.
+type indexBuildScratch struct {
+	// Per-depth scratch slices for child edge partitioning (grown on demand).
+	childEdges [][2][2][]*clippedEdge
+
+	// Chunked slab for temporary clippedEdge structs (pointers remain valid
+	// across slab growth).
+	clippedEdgeSlab []clippedEdge
+	clippedEdgeCap  int
+
+	// Chunked slabs for persistent index cell structures.
+	cellSlab   []ShapeIndexCell
+	cellCap    int
+	csSlab     []clippedShape
+	csCap      int
+	csPtrSlab  []*clippedShape
+	csPtrCap   int
+	edgeIDSlab []int
+	edgeIDCap  int
+}
+
+func nextSlabCap(cur, initCap, maxCap, need int) int {
+	n := cur * 2
+	if n == 0 {
+		n = initCap
+	}
+	if n > maxCap {
+		n = maxCap
+	}
+	if n < need {
+		n = need
+	}
+	return n
+}
+
+func (b *indexBuildScratch) allocClippedEdge() *clippedEdge {
+	if len(b.clippedEdgeSlab) == 0 {
+		b.clippedEdgeCap = nextSlabCap(b.clippedEdgeCap, 32, 256, 1)
+		b.clippedEdgeSlab = make([]clippedEdge, b.clippedEdgeCap)
+	}
+	ce := &b.clippedEdgeSlab[0]
+	b.clippedEdgeSlab = b.clippedEdgeSlab[1:]
+	return ce
+}
+
+func (b *indexBuildScratch) allocIndexCell(numShapes int) *ShapeIndexCell {
+	if len(b.cellSlab) == 0 {
+		b.cellCap = nextSlabCap(b.cellCap, 16, 128, 1)
+		b.cellSlab = make([]ShapeIndexCell, b.cellCap)
+	}
+	cell := &b.cellSlab[0]
+	b.cellSlab = b.cellSlab[1:]
+	if numShapes > 0 {
+		if numShapes > 128 {
+			cell.shapes = make([]*clippedShape, numShapes)
+		} else {
+			if len(b.csPtrSlab) < numShapes {
+				b.csPtrCap = nextSlabCap(b.csPtrCap, 16, 128, numShapes)
+				b.csPtrSlab = make([]*clippedShape, b.csPtrCap)
+			}
+			cell.shapes = b.csPtrSlab[:numShapes:numShapes]
+			b.csPtrSlab = b.csPtrSlab[numShapes:]
+		}
+	}
+	return cell
+}
+
+func (b *indexBuildScratch) allocClippedShape(id int32, numEdges int) *clippedShape {
+	if len(b.csSlab) == 0 {
+		b.csCap = nextSlabCap(b.csCap, 16, 128, 1)
+		b.csSlab = make([]clippedShape, b.csCap)
+	}
+	cs := &b.csSlab[0]
+	b.csSlab = b.csSlab[1:]
+	cs.shapeID = id
+	if numEdges > 0 {
+		if numEdges > 512 {
+			cs.edges = make([]int, numEdges)
+		} else {
+			if len(b.edgeIDSlab) < numEdges {
+				b.edgeIDCap = nextSlabCap(b.edgeIDCap, 32, 512, numEdges)
+				b.edgeIDSlab = make([]int, b.edgeIDCap)
+			}
+			cs.edges = b.edgeIDSlab[:numEdges:numEdges]
+			b.edgeIDSlab = b.edgeIDSlab[numEdges:]
+		}
+	}
+	return cs
+}
+
+func (b *indexBuildScratch) childEdgesAt(level int) *[2][2][]*clippedEdge {
+	if level >= len(b.childEdges) {
+		newLen := min(MaxLevel+1, max(level+1, max(8, len(b.childEdges)*2)))
+		grown := make([][2][2][]*clippedEdge, newLen)
+		copy(grown, b.childEdges)
+		b.childEdges = grown
+	}
+	return &b.childEdges[level]
+}
+
 // applyUpdatesInternal does the actual work of updating the index by applying all
 // pending additions and removals. It does *not* update the indexes status.
 func (s *ShapeIndex) applyUpdatesInternal() {
@@ -854,7 +958,8 @@ func (s *ShapeIndex) applyUpdatesInternal() {
 	t := newTracker()
 
 	// allEdges maps a Face to a collection of faceEdges.
-	allEdges := make([][]faceEdge, 6)
+	var allEdgesBuf [6][]faceEdge
+	allEdges := allEdgesBuf[:]
 
 	for _, p := range s.pendingRemovals {
 		s.removeShapeInternal(p, allEdges, t)
@@ -865,8 +970,9 @@ func (s *ShapeIndex) applyUpdatesInternal() {
 		s.addShapeInternal(id, allEdges, t)
 	}
 
+	var scratch indexBuildScratch
 	for face := range 6 {
-		s.updateFaceEdges(face, allEdges[face], t)
+		s.updateFaceEdges(face, allEdges[face], t, &scratch)
 	}
 
 	s.pendingRemovals = s.pendingRemovals[:0]
@@ -935,23 +1041,20 @@ func (s *ShapeIndex) addFaceEdge(fe faceEdge, allEdges [][]faceEdge) {
 
 // updateFaceEdges adds or removes the various edges from the index.
 // An edge is added if shapes[id] is not nil, and removed otherwise.
-func (s *ShapeIndex) updateFaceEdges(face int, faceEdges []faceEdge, t *tracker) {
+func (s *ShapeIndex) updateFaceEdges(face int, faceEdges []faceEdge, t *tracker, scratch *indexBuildScratch) {
 	numEdges := len(faceEdges)
 	if numEdges == 0 && len(t.shapeIDs) == 0 {
 		return
 	}
 
-	// Create the initial clippedEdge for each faceEdge. Additional clipped
-	// edges are created when edges are split between child cells. We create
-	// two arrays, one containing the edge data and another containing pointers
-	// to those edges, so that during the recursion we only need to copy
-	// pointers in order to propagate an edge to the correct child.
+	// Create the initial clippedEdge for each faceEdge in a single contiguous
+	// backing slice so pointers are cheap and cache-local during recursion.
+	clippedBacking := make([]clippedEdge, numEdges)
 	clippedEdges := make([]*clippedEdge, numEdges)
 	bound := r2.EmptyRect()
 	for e := range numEdges {
-		clipped := &clippedEdge{
-			faceEdge: &faceEdges[e],
-		}
+		clipped := &clippedBacking[e]
+		clipped.faceEdge = &faceEdges[e]
 		clipped.bound = r2.RectFromPoints(faceEdges[e].a, faceEdges[e].b)
 		clippedEdges[e] = clipped
 		bound = bound.AddRect(clipped.bound)
@@ -960,26 +1063,26 @@ func (s *ShapeIndex) updateFaceEdges(face int, faceEdges []faceEdge, t *tracker)
 	// Construct the initial face cell containing all the edges, and then update
 	// all the edges in the index recursively.
 	faceID := CellIDFromFace(face)
-	pcell := PaddedCellFromCellID(faceID, cellPadding)
+	pcell := paddedCellFromCellID(faceID, cellPadding)
 
 	disjointFromIndex := s.isFirstUpdate()
 	if numEdges > 0 {
-		shrunkID := s.shrinkToFit(pcell, bound)
+		shrunkID := s.shrinkToFit(&pcell, bound)
 		if shrunkID != pcell.id {
 			// All the edges are contained by some descendant of the face cell. We
 			// can save a lot of work by starting directly with that cell, but if we
 			// are in the interior of at least one shape then we need to create
 			// index entries for the cells we are skipping over.
-			s.skipCellRange(faceID.RangeMin(), shrunkID.RangeMin(), t, disjointFromIndex)
-			pcell = PaddedCellFromCellID(shrunkID, cellPadding)
-			s.updateEdges(pcell, clippedEdges, t, disjointFromIndex)
-			s.skipCellRange(shrunkID.RangeMax().Next(), faceID.RangeMax().Next(), t, disjointFromIndex)
+			s.skipCellRange(faceID.RangeMin(), shrunkID.RangeMin(), t, disjointFromIndex, scratch)
+			pcell = paddedCellFromCellID(shrunkID, cellPadding)
+			s.updateEdges(pcell, clippedEdges, t, disjointFromIndex, scratch)
+			s.skipCellRange(shrunkID.RangeMax().Next(), faceID.RangeMax().Next(), t, disjointFromIndex, scratch)
 			return
 		}
 	}
 
 	// Otherwise (no edges, or no shrinking is possible), subdivide normally.
-	s.updateEdges(pcell, clippedEdges, t, disjointFromIndex)
+	s.updateEdges(pcell, clippedEdges, t, disjointFromIndex, scratch)
 }
 
 // shrinkToFit shrinks the PaddedCell to fit within the given bounds.
@@ -999,7 +1102,7 @@ func (s *ShapeIndex) shrinkToFit(pcell *PaddedCell, bound r2.Rect) CellID {
 
 // skipCellRange skips over the cells in the given range, creating index cells if we are
 // currently in the interior of at least one shape.
-func (s *ShapeIndex) skipCellRange(begin, end CellID, t *tracker, disjointFromIndex bool) {
+func (s *ShapeIndex) skipCellRange(begin, end CellID, t *tracker, disjointFromIndex bool, scratch *indexBuildScratch) {
 	// If we aren't in the interior of a shape, then skipping over cells is easy.
 	if len(t.shapeIDs) == 0 {
 		return
@@ -1010,14 +1113,14 @@ func (s *ShapeIndex) skipCellRange(begin, end CellID, t *tracker, disjointFromIn
 	skipped := CellUnionFromRange(begin, end)
 	for _, cell := range skipped {
 		var clippedEdges []*clippedEdge
-		s.updateEdges(PaddedCellFromCellID(cell, cellPadding), clippedEdges, t, disjointFromIndex)
+		s.updateEdges(paddedCellFromCellID(cell, cellPadding), clippedEdges, t, disjointFromIndex, scratch)
 	}
 }
 
 // updateEdges adds or removes the given edges whose bounding boxes intersect a
 // given cell. disjointFromIndex is an optimization hint indicating that cellMap
 // does not contain any entries that overlap the given cell.
-func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tracker, disjointFromIndex bool) {
+func (s *ShapeIndex) updateEdges(pcell PaddedCell, edges []*clippedEdge, t *tracker, disjointFromIndex bool, scratch *indexBuildScratch) {
 	// This function is recursive with a maximum recursion depth of 30 (MaxLevel).
 
 	// Incremental updates are handled as follows. All edges being added or
@@ -1051,7 +1154,7 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 		case Indexed:
 			// Absorb the index cell by transferring its contents to edges and
 			// deleting it. We also start tracking the interior of any new shapes.
-			edges = s.absorbIndexCell(pcell, iter, edges, t)
+			edges = s.absorbIndexCell(&pcell, iter, edges, t, scratch)
 			indexCellAbsorbed = true
 			disjointFromIndex = true
 		case Subdivided:
@@ -1065,11 +1168,12 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 	// subdividing so that we can merge with those cells. Otherwise,
 	// makeIndexCell checks if the number of edges is small enough, and creates
 	// an index cell if possible (returning true when it does so).
-	if !disjointFromIndex || !s.makeIndexCell(pcell, edges, t) {
-		// TODO(roberts): If it turns out to have memory problems when there
-		// are 10M+ edges in the index, look into pre-allocating space so we
-		// are not always appending.
-		childEdges := [2][2][]*clippedEdge{} // [i][j]
+	if !disjointFromIndex || !s.makeIndexCell(&pcell, edges, t, scratch) {
+		childEdges := scratch.childEdgesAt(pcell.level)
+		childEdges[0][0] = childEdges[0][0][:0]
+		childEdges[0][1] = childEdges[0][1][:0]
+		childEdges[1][0] = childEdges[1][0][:0]
+		childEdges[1][1] = childEdges[1][1][:0]
 
 		// Compute the middle of the padded cell, defined as the rectangle in
 		// (u,v)-space that belongs to all four (padded) children. By comparing
@@ -1083,7 +1187,7 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 		for _, edge := range edges {
 			if edge.bound.X.Hi <= middle.X.Lo {
 				// Edge is entirely contained in the two left children.
-				a, b := s.clipVAxis(edge, middle.Y)
+				a, b := s.clipVAxis(edge, middle.Y, scratch)
 				if a != nil {
 					childEdges[0][0] = append(childEdges[0][0], a)
 				}
@@ -1092,7 +1196,7 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 				}
 			} else if edge.bound.X.Lo >= middle.X.Hi {
 				// Edge is entirely contained in the two right children.
-				a, b := s.clipVAxis(edge, middle.Y)
+				a, b := s.clipVAxis(edge, middle.Y, scratch)
 				if a != nil {
 					childEdges[1][0] = append(childEdges[1][0], a)
 				}
@@ -1101,33 +1205,33 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 				}
 			} else if edge.bound.Y.Hi <= middle.Y.Lo {
 				// Edge is entirely contained in the two lower children.
-				if a := s.clipUBound(edge, 1, middle.X.Hi); a != nil {
+				if a := s.clipUBound(edge, 1, middle.X.Hi, scratch); a != nil {
 					childEdges[0][0] = append(childEdges[0][0], a)
 				}
-				if b := s.clipUBound(edge, 0, middle.X.Lo); b != nil {
+				if b := s.clipUBound(edge, 0, middle.X.Lo, scratch); b != nil {
 					childEdges[1][0] = append(childEdges[1][0], b)
 				}
 			} else if edge.bound.Y.Lo >= middle.Y.Hi {
 				// Edge is entirely contained in the two upper children.
-				if a := s.clipUBound(edge, 1, middle.X.Hi); a != nil {
+				if a := s.clipUBound(edge, 1, middle.X.Hi, scratch); a != nil {
 					childEdges[0][1] = append(childEdges[0][1], a)
 				}
-				if b := s.clipUBound(edge, 0, middle.X.Lo); b != nil {
+				if b := s.clipUBound(edge, 0, middle.X.Lo, scratch); b != nil {
 					childEdges[1][1] = append(childEdges[1][1], b)
 				}
 			} else {
 				// The edge bound spans all four children. The edge
 				// itself intersects either three or four padded children.
-				left := s.clipUBound(edge, 1, middle.X.Hi)
-				a, b := s.clipVAxis(left, middle.Y)
+				left := s.clipUBound(edge, 1, middle.X.Hi, scratch)
+				a, b := s.clipVAxis(left, middle.Y, scratch)
 				if a != nil {
 					childEdges[0][0] = append(childEdges[0][0], a)
 				}
 				if b != nil {
 					childEdges[0][1] = append(childEdges[0][1], b)
 				}
-				right := s.clipUBound(edge, 0, middle.X.Lo)
-				a, b = s.clipVAxis(right, middle.Y)
+				right := s.clipUBound(edge, 0, middle.X.Lo, scratch)
+				a, b = s.clipVAxis(right, middle.Y, scratch)
 				if a != nil {
 					childEdges[1][0] = append(childEdges[1][0], a)
 				}
@@ -1142,9 +1246,8 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 		// all insertions into cellMap are at the end (which is much faster).
 		for pos := range 4 {
 			i, j := pcell.ChildIJ(pos)
-			if len(childEdges[i][j]) > 0 || len(t.shapeIDs) > 0 {
-				s.updateEdges(PaddedCellFromParentIJ(pcell, i, j), childEdges[i][j],
-					t, disjointFromIndex)
+			if edges := scratch.childEdges[pcell.level][i][j]; len(edges) > 0 || len(t.shapeIDs) > 0 {
+				s.updateEdges(childPaddedCell(&pcell, i, j), edges, t, disjointFromIndex, scratch)
 			}
 		}
 	}
@@ -1157,7 +1260,7 @@ func (s *ShapeIndex) updateEdges(pcell *PaddedCell, edges []*clippedEdge, t *tra
 
 // makeIndexCell builds an indexCell from the given padded cell and set of edges and adds
 // it to the index. If the cell or edges are empty, no cell is added.
-func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *tracker) bool {
+func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *tracker, scratch *indexBuildScratch) bool {
 	// If the cell is empty, no index cell is needed. (In most cases this
 	// situation is detected before we get to this point, but this can happen
 	// when all shapes in a cell are removed.)
@@ -1214,7 +1317,7 @@ func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *track
 	// with the shapes that happen to contain the cell center.
 	cshapeIDs := t.shapeIDs
 	numShapes := s.countShapes(edges, cshapeIDs)
-	cell := NewShapeIndexCell(numShapes)
+	cell := scratch.allocIndexCell(numShapes)
 
 	// To fill the index cell we merge the two sources of shapes: edge shapes
 	// (those that have at least one edge that intersects this cell), and
@@ -1239,7 +1342,7 @@ func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *track
 		eBegin := eNext
 		if cshapeID < eshapeID {
 			// The entire cell is in the shape interior.
-			clipped = newClippedShape(cshapeID, 0)
+			clipped = scratch.allocClippedShape(cshapeID, 0)
 			clipped.containsCenter = true
 			cNextIdx++
 		} else {
@@ -1247,7 +1350,7 @@ func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *track
 			for eNext < len(edges) && edges[eNext].faceEdge.shapeID == eshapeID {
 				eNext++
 			}
-			clipped = newClippedShape(eshapeID, eNext-eBegin)
+			clipped = scratch.allocClippedShape(eshapeID, eNext-eBegin)
 			for e := eBegin; e < eNext; e++ {
 				clipped.edges[e-eBegin] = edges[e].faceEdge.edgeID
 			}
@@ -1274,8 +1377,9 @@ func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *track
 
 // updateBound updates the specified endpoint of the given clipped edge and returns the
 // resulting clipped edge.
-func (s *ShapeIndex) updateBound(edge *clippedEdge, uEnd int, u float64, vEnd int, v float64) *clippedEdge {
-	c := &clippedEdge{faceEdge: edge.faceEdge}
+func (s *ShapeIndex) updateBound(edge *clippedEdge, uEnd int, u float64, vEnd int, v float64, scratch *indexBuildScratch) *clippedEdge {
+	c := scratch.allocClippedEdge()
+	c.faceEdge = edge.faceEdge
 	if uEnd == 0 {
 		c.bound.X.Lo = u
 		c.bound.X.Hi = edge.bound.X.Hi
@@ -1297,7 +1401,7 @@ func (s *ShapeIndex) updateBound(edge *clippedEdge, uEnd int, u float64, vEnd in
 
 // clipUBound clips the given endpoint (lo=0, hi=1) of the u-axis so that
 // it does not extend past the given value of the given edge.
-func (s *ShapeIndex) clipUBound(edge *clippedEdge, uEnd int, u float64) *clippedEdge {
+func (s *ShapeIndex) clipUBound(edge *clippedEdge, uEnd int, u float64, scratch *indexBuildScratch) *clippedEdge {
 	// First check whether the edge actually requires any clipping. (Sometimes
 	// this method is called when clipping is not necessary, e.g. when one edge
 	// endpoint is in the overlap area between two padded child cells.)
@@ -1326,12 +1430,12 @@ func (s *ShapeIndex) clipUBound(edge *clippedEdge, uEnd int, u float64) *clipped
 	if (uEnd == 1) == positiveSlope {
 		vEnd = 1
 	}
-	return s.updateBound(edge, uEnd, u, vEnd, v)
+	return s.updateBound(edge, uEnd, u, vEnd, v, scratch)
 }
 
 // clipVBound clips the given endpoint (lo=0, hi=1) of the v-axis so that
 // it does not extend past the given value of the given edge.
-func (s *ShapeIndex) clipVBound(edge *clippedEdge, vEnd int, v float64) *clippedEdge {
+func (s *ShapeIndex) clipVBound(edge *clippedEdge, vEnd int, v float64, scratch *indexBuildScratch) *clippedEdge {
 	if vEnd == 0 {
 		if edge.bound.Y.Lo >= v {
 			return edge
@@ -1358,12 +1462,12 @@ func (s *ShapeIndex) clipVBound(edge *clippedEdge, vEnd int, v float64) *clipped
 	if (vEnd == 1) == positiveSlope {
 		uEnd = 1
 	}
-	return s.updateBound(edge, uEnd, u, vEnd, v)
+	return s.updateBound(edge, uEnd, u, vEnd, v, scratch)
 }
 
 // clipVAxis returns the given edge clipped to within the boundaries of the middle
 // interval along the v-axis, and adds the result to its children.
-func (s *ShapeIndex) clipVAxis(edge *clippedEdge, middle r1.Interval) (a, b *clippedEdge) {
+func (s *ShapeIndex) clipVAxis(edge *clippedEdge, middle r1.Interval, scratch *indexBuildScratch) (a, b *clippedEdge) {
 	if edge.bound.Y.Hi <= middle.Lo {
 		// Edge is entirely contained in the lower child.
 		return edge, nil
@@ -1372,7 +1476,7 @@ func (s *ShapeIndex) clipVAxis(edge *clippedEdge, middle r1.Interval) (a, b *cli
 		return nil, edge
 	}
 	// The edge bound spans both children.
-	return s.clipVBound(edge, 1, middle.Hi), s.clipVBound(edge, 0, middle.Lo)
+	return s.clipVBound(edge, 1, middle.Hi, scratch), s.clipVBound(edge, 0, middle.Lo, scratch)
 }
 
 // absorbIndexCell absorbs an index cell by transferring its contents to edges
@@ -1382,7 +1486,7 @@ func (s *ShapeIndex) clipVAxis(edge *clippedEdge, middle r1.Interval) (a, b *cli
 //
 // It returns the new set of edges, which the caller must use in place of edges.
 // (C++ modifies the vector through a pointer; reassigning the slice parameter here would not be visible to the caller.)
-func (s *ShapeIndex) absorbIndexCell(p *PaddedCell, iter *ShapeIndexIterator, edges []*clippedEdge, t *tracker) []*clippedEdge {
+func (s *ShapeIndex) absorbIndexCell(p *PaddedCell, iter *ShapeIndexIterator, edges []*clippedEdge, t *tracker, scratch *indexBuildScratch) []*clippedEdge {
 	// When we absorb a cell, we erase all the edges that are being removed.
 	// However when we are finished with this cell, we want to restore the state
 	// of those edges (since that is how we find all the index cells that need
@@ -1475,10 +1579,10 @@ func (s *ShapeIndex) absorbIndexCell(p *PaddedCell, iter *ShapeIndexIterator, ed
 	newEdges := make([]*clippedEdge, 0, len(faceEdges))
 	for i := range faceEdges {
 		fe := &faceEdges[i]
-		newEdges = append(newEdges, &clippedEdge{
-			faceEdge: fe,
-			bound:    clippedEdgeBound(fe.a, fe.b, p.bound),
-		})
+		ce := scratch.allocClippedEdge()
+		ce.faceEdge = fe
+		ce.bound = clippedEdgeBound(fe.a, fe.b, p.bound)
+		newEdges = append(newEdges, ce)
 	}
 
 	// Discard any edges from "edges" that are being removed, and append the
@@ -1491,6 +1595,8 @@ func (s *ShapeIndex) absorbIndexCell(p *PaddedCell, iter *ShapeIndexIterator, ed
 	}
 
 	// Delete this cell from the index and return the updated edge list.
+	// Clear shapes slice so slab-allocated cells don't retain removed shape slices.
+	cell.shapes = nil
 	delete(s.cellMap, p.id)
 	return newEdges
 }
