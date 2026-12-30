@@ -49,15 +49,60 @@ type rangeNode struct {
 	contents int32  // Contents of this node (an index within the cell tree).
 }
 
+// LabelledCell represents a (CellID, label) pair stored in a CellIndex.
+type LabelledCell struct {
+	CellID CellID
+	Label  int32
+}
+
 // CellIndexIterator is an iterator that visits the entire set of indexed
 // (CellID, label) pairs in an unspecified order.
 type CellIndexIterator struct {
-	// TODO(roberts): Implement
+	cellTree []cellIndexNode
+	pos      int
 }
 
-// NewCellIndexIterator creates an iterator for the given CellIndex.
+// NewCellIndexIterator creates an iterator for the given CellIndex,
+// positioned at the first cell (if any).
 func NewCellIndexIterator(index *CellIndex) *CellIndexIterator {
-	return &CellIndexIterator{}
+	return &CellIndexIterator{
+		cellTree: index.cellTree,
+	}
+}
+
+// Begin positions the iterator at the first cell in the index (if any).
+func (c *CellIndexIterator) Begin() {
+	c.pos = 0
+}
+
+// CellID returns the CellID of the current (CellID, label) pair.
+// Requires !c.Done().
+func (c *CellIndexIterator) CellID() CellID {
+	return c.cellTree[c.pos].cellID
+}
+
+// Label returns the label of the current (CellID, label) pair.
+// Requires !c.Done().
+func (c *CellIndexIterator) Label() int32 {
+	return c.cellTree[c.pos].label
+}
+
+// LabelledCell returns the current (CellID, label) pair.
+// Requires !c.Done().
+func (c *CellIndexIterator) LabelledCell() LabelledCell {
+	node := c.cellTree[c.pos]
+	return LabelledCell{CellID: node.cellID, Label: node.label}
+}
+
+// Done reports whether all (CellID, label) pairs have been visited.
+func (c *CellIndexIterator) Done() bool {
+	return c.pos >= len(c.cellTree)
+}
+
+// Next advances the iterator to the next (CellID, label) pair.
+// Requires !c.Done().
+func (c *CellIndexIterator) Next() {
+	c.pos++
 }
 
 // CellIndexRangeIterator is an iterator that seeks and iterates over a set of
@@ -269,6 +314,11 @@ func (c *CellIndexContentsIterator) Label() int32 {
 	return c.node.label
 }
 
+// LabelledCell returns the current (CellID, label) pair.
+func (c *CellIndexContentsIterator) LabelledCell() LabelledCell {
+	return LabelledCell{CellID: c.node.cellID, Label: c.node.label}
+}
+
 // Next advances the iterator to the next (CellID, label) pair covered by the
 // current leaf cell range.
 //
@@ -384,6 +434,17 @@ type CellIndex struct {
 	rangeNodes []rangeNode
 }
 
+// NumCells returns the number of (CellID, label) pairs in the index.
+func (c *CellIndex) NumCells() int {
+	return len(c.cellTree)
+}
+
+// Clear resets the index so that it can be reused.
+func (c *CellIndex) Clear() {
+	c.cellTree = c.cellTree[:0]
+	c.rangeNodes = c.rangeNodes[:0]
+}
+
 // Add adds the given CellID and Label to the index.
 func (c *CellIndex) Add(id CellID, label int32) {
 	if label < 0 {
@@ -492,4 +553,3 @@ func (c *CellIndex) Build() {
 // TODO(roberts): Differences from C++
 // IntersectingLabels
 // VisitIntersectingCells
-// CellIndexIterator

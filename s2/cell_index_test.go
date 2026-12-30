@@ -16,6 +16,7 @@ package s2
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -52,28 +53,50 @@ func cellIndexNodesEqual(a, b []cellIndexNode) bool {
 
 }
 
-// copyCellIndexNodes creates a copy of the nodes so that sorting and other tests
-// don't alter the instance in a given CellIndex.
-func copyCellIndexNodes(in []cellIndexNode) []cellIndexNode {
-	out := make([]cellIndexNode, len(in))
-	copy(out, in)
-	return out
-}
-
 func verifyCellIndexCellIterator(t *testing.T, desc string, index *CellIndex) {
-	// TODO(roberts): Once the plain iterator is implemented, add this check.
-	/*
-		var actual []cellIndexNode
-		iter := NewCellIndexIterator(index)
-		for iter.Begin(); !iter.Done(); iter.Next() {
-			actual = append(actual, cellIndexNode{iter.StartID(), iter.Label())
+	t.Helper()
+	var actual []LabelledCell
+	for iter := NewCellIndexIterator(index); !iter.Done(); iter.Next() {
+		lc := iter.LabelledCell()
+		if lc.CellID != iter.CellID() || lc.Label != iter.Label() {
+			t.Errorf("%s: LabelledCell() = %+v, want {%v, %d}", desc, lc, iter.CellID(), iter.Label())
 		}
+		actual = append(actual, lc)
+	}
+	if len(actual) != index.NumCells() {
+		t.Errorf("%s: CellIndexIterator visited %d cells, NumCells() = %d", desc, len(actual), index.NumCells())
+	}
 
-		want := copyCellIndexNodes(index.cellTree)
-		if !cellIndexNodesEqual(actual, want) {
-			t.Errorf("%s: cellIndexNodes not equal but should be.  %v != %v", desc, actual, want)
+	// Also verify Begin() resets the iterator cleanly.
+	iter := NewCellIndexIterator(index)
+	for !iter.Done() {
+		iter.Next()
+	}
+	var again []LabelledCell
+	for iter.Begin(); !iter.Done(); iter.Next() {
+		again = append(again, iter.LabelledCell())
+	}
+	if !slices.Equal(actual, again) {
+		t.Errorf("%s: CellIndexIterator after Begin() = %v, want %v", desc, again, actual)
+	}
+
+	want := make([]LabelledCell, len(index.cellTree))
+	for i, n := range index.cellTree {
+		want[i] = LabelledCell{CellID: n.cellID, Label: n.label}
+	}
+	less := func(s []LabelledCell) func(i, j int) bool {
+		return func(i, j int) bool {
+			if s[i].CellID != s[j].CellID {
+				return s[i].CellID < s[j].CellID
+			}
+			return s[i].Label < s[j].Label
 		}
-	*/
+	}
+	sort.Slice(actual, less(actual))
+	sort.Slice(want, less(want))
+	if !slices.Equal(actual, want) {
+		t.Errorf("%s: CellIndexIterator cells = %v, want %v", desc, actual, want)
+	}
 }
 
 func verifyCellIndexRangeIterators(t *testing.T, desc string, index *CellIndex) {
@@ -336,6 +359,32 @@ func TestCellIndexRandomCellUnions(t *testing.T) {
 		index.AddCellUnion(randomCellUnion(10), i)
 	}
 	cellIndexQuadraticValidate(t, "Random Cell Unions", index, nil)
+}
+
+func TestCellIndexNumCellsAndClear(t *testing.T) {
+	index := &CellIndex{}
+	if got := index.NumCells(); got != 0 {
+		t.Fatalf("empty index.NumCells() = %d, want 0", got)
+	}
+	index.Add(CellIDFromString("0/"), 1)
+	index.Add(CellIDFromString("1/0"), 2)
+	if got := index.NumCells(); got != 2 {
+		t.Fatalf("before Build index.NumCells() = %d, want 2", got)
+	}
+	index.Build()
+	if got := index.NumCells(); got != 2 {
+		t.Fatalf("after Build index.NumCells() = %d, want 2", got)
+	}
+
+	index.Clear()
+	if got := index.NumCells(); got != 0 {
+		t.Fatalf("after Clear index.NumCells() = %d, want 0", got)
+	}
+	index.Add(CellIDFromString("2/3"), 7)
+	cellIndexQuadraticValidate(t, "Reused After Clear", index, nil)
+	if got := index.NumCells(); got != 1 {
+		t.Fatalf("after reuse index.NumCells() = %d, want 1", got)
+	}
 }
 
 // TODO(roberts): Differences from C++
