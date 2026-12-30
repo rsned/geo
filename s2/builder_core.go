@@ -369,6 +369,42 @@ func (b *Builder) AddEdge(v0, v1 Point) {
 	}
 }
 
+// NumInputEdges returns the total number of input edges added to the builder
+// so far across all layers.
+func (b *Builder) NumInputEdges() int32 {
+	return int32(len(b.inputEdges))
+}
+
+// InputEdge returns the input edge with the given ID (0 <= id < NumInputEdges()).
+// Valid during layer Build calls before Builder.Build resets state.
+func (b *Builder) InputEdge(id int32) Edge {
+	e := b.inputEdges[id]
+	return Edge{V0: b.inputVertices[e.v0], V1: b.inputVertices[e.v1]}
+}
+
+// MaxEdgeDeviation returns the maximum distance any snapped output edge can
+// deviate from its input edge under the current BuilderOptions.
+func (b *Builder) MaxEdgeDeviation() s1.Angle {
+	return b.maxEdgeDeviation
+}
+
+// AddLoopVertices adds a closed loop specified by a slice of vertices.
+// An empty slice adds nothing; a single vertex adds a degenerate edge (v, v);
+// two or more vertices add the closed cycle of directed edges.
+func (b *Builder) AddLoopVertices(loop []Point) {
+	n := len(loop)
+	if n == 0 {
+		return
+	}
+	if n == 1 {
+		b.AddPoint(loop[0])
+		return
+	}
+	for i := range n {
+		b.AddEdge(loop[i], loop[(i+1)%n])
+	}
+}
+
 // AddPolyline adds all edges of polyline p to the current layer.
 func (b *Builder) AddPolyline(p *Polyline) {
 	pts := *p

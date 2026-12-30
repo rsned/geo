@@ -93,6 +93,25 @@ func (e *EdgeCrosser) CrossingSign(c, d Point) Crossing {
 	return e.ChainCrossingSign(d)
 }
 
+// SignedEdgeOrVertexCrossing is a signed version of EdgeOrVertexCrossing.
+// Returns +1 if AB crosses CD from right to left, -1 if AB crosses CD from
+// left to right, and 0 if they do not cross.
+func (e *EdgeCrosser) SignedEdgeOrVertexCrossing(c, d Point) int {
+	if c != e.c {
+		e.RestartAt(c)
+	}
+	return e.SignedEdgeOrVertexChainCrossing(d)
+}
+
+// LastInteriorCrossingSign returns -1 if the preceding CrossingSign /
+// ChainCrossingSign call returned Cross with AB crossing CD from left to right,
+// or +1 if AB crossed CD from right to left. Undefined otherwise.
+func (e *EdgeCrosser) LastInteriorCrossingSign() int {
+	// When AB crosses CD, the crossing sign is Sign(ABC), which equals the
+	// stored next triangle orientation e.acb.
+	return int(e.acb)
+}
+
 // EdgeOrVertexCrossing reports whether if CrossingSign(c, d) > 0, or AB and
 // CD share a vertex and VertexCrossing(a, b, c, d) is true.
 //
@@ -176,6 +195,21 @@ func (e *EdgeCrosser) EdgeOrVertexChainCrossing(d Point) bool {
 		// fall through
 	}
 	return VertexCrossing(e.a, e.b, c, d)
+}
+
+// SignedEdgeOrVertexChainCrossing is like SignedEdgeOrVertexCrossing, using the
+// last vertex passed to one of the crossing methods (or RestartAt) as C.
+func (e *EdgeCrosser) SignedEdgeOrVertexChainCrossing(d Point) int {
+	c := e.c
+	switch e.ChainCrossingSign(d) {
+	case DoNotCross:
+		return 0
+	case Cross:
+		return e.LastInteriorCrossingSign()
+	case MaybeCross:
+		// fall through
+	}
+	return SignedVertexCrossing(e.a, e.b, c, d)
 }
 
 // crossingSign handle the slow path of CrossingSign.

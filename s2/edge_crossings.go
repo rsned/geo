@@ -408,6 +408,44 @@ func intersectionExact(a0, a1, b0, b1 Point) Point {
 	return Point{x}
 }
 
+// SignedVertexCrossing reports a signed version of VertexCrossing:
+//   - +1 if AB and CD cross at a shared vertex with both outgoing or both incoming
+//     with respect to the common vertex,
+//   - -1 if one is incoming and the other is outgoing at the common vertex,
+//   - 0 if they do not cross at the shared vertex or either edge is degenerate.
+//
+// Requires that AB and CD share at least one endpoint.
+func SignedVertexCrossing(a, b, c, d Point) int {
+	if a == b || c == d {
+		return 0
+	}
+	if a == c {
+		if b == d || OrderedCCW(a.referenceDir(), d, b, a) {
+			return 1
+		}
+		return 0
+	}
+	if b == d {
+		if OrderedCCW(b.referenceDir(), c, a, b) {
+			return 1
+		}
+		return 0
+	}
+	if a == d {
+		if b == c || OrderedCCW(a.referenceDir(), c, b, a) {
+			return -1
+		}
+		return 0
+	}
+	if b == c {
+		if OrderedCCW(b.referenceDir(), d, a, b) {
+			return -1
+		}
+		return 0
+	}
+	return 0
+}
+
 // AngleContainsVertex reports if the angle ABC contains its vertex B.
 // Containment is defined such that if several polygons tile the region around
 // a vertex, then exactly one of those polygons contains that vertex.
