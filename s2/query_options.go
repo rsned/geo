@@ -126,6 +126,12 @@ func (q *queryOptions) MaxError(x s1.ChordAngle) *queryOptions {
 	return q
 }
 
+// Region specifies that results must intersect the given Region.
+func (q *queryOptions) Region(r Region) *queryOptions {
+	q.region = r
+	return q
+}
+
 // MaxResults specifies that at most MaxResults edges should be returned.
 // This must be at least 1.
 func (q *queryOptions) MaxResults(x int) *queryOptions {
@@ -169,7 +175,7 @@ func (q *queryOptions) FurthestInclusiveDistanceLimit(limit s1.ChordAngle) *quer
 // option to find a set of candidate edges that can then be filtered
 // further (e.g., using CompareDistance).
 func (q *queryOptions) ClosestConservativeDistanceLimit(limit s1.ChordAngle) *queryOptions {
-	q.distanceLimit = limit.Expanded(minUpdateDistanceMaxError(limit))
+	q.distanceLimit = limit.Expanded(minUpdateDistanceMaxError(limit)).Successor()
 	return q
 }
 

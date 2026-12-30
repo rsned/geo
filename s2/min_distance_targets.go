@@ -204,49 +204,69 @@ func (m *MinDistanceToCellTarget) distance() distance                    { retur
 
 // ----------------------------------------------------------
 
-/*
 // MinDistanceToCellUnionTarget is a type for computing the minimum distance to a CellUnion.
 type MinDistanceToCellUnionTarget struct {
 	cu    CellUnion
+	index *CellIndex
 	query *ClosestCellQuery
 	dist  distance
 }
 
 // NewMinDistanceToCellUnionTarget returns a new target for the given CellUnion.
 func NewMinDistanceToCellUnionTarget(cu CellUnion) *MinDistanceToCellUnionTarget {
-	m := minDistance(0)
-	return &MinDistanceToCellUnionTarget{cu: cu, dist: m}
+	idx := &CellIndex{}
+	idx.AddCellUnion(cu, 0)
+	idx.Build()
+	return &MinDistanceToCellUnionTarget{
+		cu:    cu,
+		index: idx,
+		query: NewClosestCellQuery(idx, NewClosestCellQueryOptions().MaxResults(1)),
+		dist:  minDistance(0),
+	}
 }
 
 func (m *MinDistanceToCellUnionTarget) capBound() Cap {
 	return m.cu.CapBound()
 }
 
-func (m *MinDistanceToCellUnionTarget) updateDistanceToCell(cell Cell, dist distance) (distance, bool) {
-	m.query.opts.DistanceLimit = dist.chordAngle()
-	target := NewMinDistanceToPointTarget(p)
-	r := m.query.findEdge(target)
-	if r.ShapeID < 0 {
+func (m *MinDistanceToCellUnionTarget) updateDistanceToTarget(target distanceTarget, dist distance) (distance, bool) {
+	m.query.Options().DistanceLimit(dist.chordAngle())
+	r := m.query.FindClosestCell(target)
+	if r.IsEmpty() {
 		return dist, false
 	}
-	return minDistance(r.Distance), true
+	return minDistance(r.Distance()), true
+}
+
+func (m *MinDistanceToCellUnionTarget) updateDistanceToPoint(p Point, dist distance) (distance, bool) {
+	return m.updateDistanceToTarget(NewMinDistanceToPointTarget(p), dist)
+}
+
+func (m *MinDistanceToCellUnionTarget) updateDistanceToEdge(e Edge, dist distance) (distance, bool) {
+	return m.updateDistanceToTarget(NewMinDistanceToEdgeTarget(e), dist)
+}
+
+func (m *MinDistanceToCellUnionTarget) updateDistanceToCell(cell Cell, dist distance) (distance, bool) {
+	return m.updateDistanceToTarget(NewMinDistanceToCellTarget(cell), dist)
 }
 
 func (m *MinDistanceToCellUnionTarget) visitContainingShapes(index *ShapeIndex, v shapePointVisitorFunc) bool {
-	// We test the center of the edge in order to ensure that edge targets AB
-	// and BA yield identical results (which is not guaranteed by the API but
-	// users might expect).  Other options would be to test both endpoints, or
-	// return different results for AB and BA in some cases.
-	target := NewMinDistanceToPointTarget(Point{m.e.V0.Add(m.e.V1.Vector).Normalize()})
-	return target.visitContainingShapes(index, v)
-}
-func (m *MinDistanceToCellUnionTarget) setMaxError(maxErr s1.ChordAngle) bool {
-	m.query.opts.MaxError = maxErr
+	for _, id := range m.cu {
+		target := NewMinDistanceToPointTarget(id.Point())
+		if !target.visitContainingShapes(index, v) {
+			return false
+		}
+	}
 	return true
 }
-func (m *MinDistanceToCellUnionTarget) maxBruteForceIndexSize() int           { return 30 }
-func (m *MinDistanceToCellUnionTarget) distance() distance                    { return m.dist }
-*/
+
+func (m *MinDistanceToCellUnionTarget) setMaxError(maxErr s1.ChordAngle) bool {
+	m.query.Options().MaxError(maxErr)
+	return true
+}
+
+func (m *MinDistanceToCellUnionTarget) maxBruteForceIndexSize() int { return 30 }
+func (m *MinDistanceToCellUnionTarget) distance() distance          { return m.dist }
 
 // ----------------------------------------------------------
 
@@ -352,7 +372,3 @@ func (m *MinDistanceToShapeIndexTarget) setIncludeInteriors(b bool) {
 	m.query.opts.includeInteriors = b
 }
 func (m *MinDistanceToShapeIndexTarget) setUseBruteForce(b bool) { m.query.opts.useBruteForce = b }
-
-// TODO(roberts): Remaining methods
-//
-// CellUnionTarget
