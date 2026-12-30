@@ -490,3 +490,42 @@ func TestDecodeFacesAcceptsExactRunCounts(t *testing.T) {
 		t.Errorf("decodeFaces(3) = %v, want %v", got, want)
 	}
 }
+
+func TestPointsCompressionBitExactAllFaces(t *testing.T) {
+	// Verify bit-exact round-trip across all 6 faces at multiple levels so
+	// re-encoding preserves snapped cell-center detection in xyzToFaceSiTi.
+	for _, level := range []int{0, 10, 20, MaxLevel} {
+		var pts []Point
+		for f := range NumFaces {
+			base := CellIDFromFace(f).ChildBeginAtLevel(level)
+			step := max(1, (1<<(2*min(level, 6)))/16)
+			id := base
+			for i := 0; i < 16 && id.Face() == f; i++ {
+				pts = append(pts, id.Point())
+				for range step {
+					if id.Next().Face() != f {
+						break
+					}
+					id = id.Next()
+				}
+			}
+		}
+		sitis := (&Loop{vertices: pts}).xyzFaceSiTiVertices()
+		var buf bytes.Buffer
+		e := &encoder{w: &buf}
+		encodePointsCompressed(e, sitis, level)
+		if e.err != nil {
+			t.Fatalf("level %d encode error: %v", level, e.err)
+		}
+		d := &decoder{r: bytes.NewReader(buf.Bytes())}
+		got := decodePointsCompressed(d, level, len(pts))
+		if d.err != nil {
+			t.Fatalf("level %d decode error: %v", level, d.err)
+		}
+		for i, want := range pts {
+			if got[i] != want {
+				t.Fatalf("level %d pt[%d]: got %v, want bit-exact %v", level, i, got[i], want)
+			}
+		}
+	}
+}

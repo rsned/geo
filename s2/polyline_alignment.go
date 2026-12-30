@@ -341,8 +341,9 @@ type costTable [][]float64
 
 func newCostTable(rows, cols int) costTable {
 	c := make([][]float64, rows)
+	backing := make([]float64, rows*cols)
 	for i := range rows {
-		c[i] = make([]float64, cols)
+		c[i] = backing[i*cols : (i+1)*cols : (i+1)*cols]
 	}
 	return c
 }
@@ -383,23 +384,46 @@ func (c costTable) cost() float64 {
 // equivalent), you can overwrite the DP table and use constant space -
 // O(max(A,B)). This method provides that space-efficiency optimization.
 func ExactVertexAlignmentCost(a, b *Polyline) float64 {
-	aN := len(*a)
-	bN := len(*b)
+	aPts := *a
+	bPts := *b
+	aN := len(aPts)
+	bN := len(bPts)
 	cost := make([]float64, bN)
-	for i := range bN {
+	for i := range cost {
 		cost[i] = math.MaxFloat64
 	}
+	if bN == 0 {
+		// Preserve historical panic on empty polyline b.
+		return cost[len(cost)-1]
+	}
+	// Prove to the compiler that cost[col] is always in bounds for 0 <= col < bN.
+	cost = cost[:bN:bN]
+	bPts = bPts[:bN:bN]
 	leftDiagMinCost := 0.0
 	for row := range aN {
+		aPt := aPts[row]
+		ax, ay, az := aPt.X, aPt.Y, aPt.Z
 		for col := range bN {
 			upCost := cost[col]
-			cost[col] = math.Min(leftDiagMinCost, upCost) +
-				(*a)[row].Sub((*b)[col].Vector).Norm()
-			leftDiagMinCost = math.Min(cost[col], upCost)
+			prevMin := leftDiagMinCost
+			if upCost < prevMin {
+				prevMin = upCost
+			}
+			bPt := bPts[col]
+			dx := ax - bPt.X
+			dy := ay - bPt.Y
+			dz := az - bPt.Z
+			c := prevMin + math.Sqrt(dx*dx+dy*dy+dz*dz)
+			cost[col] = c
+			if c < upCost {
+				leftDiagMinCost = c
+			} else {
+				leftDiagMinCost = upCost
+			}
 		}
 		leftDiagMinCost = math.MaxFloat64
 	}
-	return cost[len(cost)-1]
+	return cost[bN-1]
 }
 
 // ExactVertexAlignment takes two non-empty polylines as input, and returns
@@ -440,8 +464,10 @@ func ExactVertexAlignment(a, b *Polyline) *vertexAlignment {
 // This method takes time proportional to the number of cells in the window,
 // which can range from O(max(a, b)) cells (best) to O(a*b) cells (worst)
 func dynamicTimewarp(a, b *Polyline, w *window) *vertexAlignment {
-	rows := len(*a)
-	cols := len(*b)
+	aPts := *a
+	bPts := *b
+	rows := len(aPts)
+	cols := len(bPts)
 	costs := newCostTable(rows, cols)
 
 	var curr columnStride
@@ -449,17 +475,84 @@ func dynamicTimewarp(a, b *Polyline, w *window) *vertexAlignment {
 
 	for row := range rows {
 		curr = w.columnStride(row)
-		for col := curr.start; col < curr.end; col++ {
-			// The total cost up to (row,col) is the minimum of the cost up, down,
-			// left and the distance between the points in row and col. We use
-			// the distance between the points, as we are trying to minimize the
-			// distance between the two polylines.
-			dCost := costs.boundsCheckedTableCost(row-1, col-1, prev)
-			uCost := costs.boundsCheckedTableCost(row-1, col-0, prev)
-			lCost := costs.boundsCheckedTableCost(row-0, col-1, curr)
+		aPt := aPts[row]
+		ax, ay, az := aPt.X, aPt.Y, aPt.Z
+		currRow := costs[row]
+		if row == 0 {
+			for col := curr.start; col < curr.end; col++ {
+				var prevMin float64
+				if col > curr.start {
+					prevMin = currRow[col-1]
+				} else if col > 0 {
+					prevMin = math.MaxFloat64
+				}
+				bPt := bPts[col]
+				dx := ax - bPt.X
+				dy := ay - bPt.Y
+				dz := az - bPt.Z
+				currRow[col] = prevMin + math.Sqrt(dx*dx+dy*dy+dz*dz)
+			}
+		} else {
+			prevRow := costs[row-1]
+			// Interior columns where (row-1, col-1), (row-1, col), and (row, col-1)
+			// are all unconditionally inside their respective row strides.
+			fastStart := max(curr.start+1, prev.start+1)
+			fastEnd := min(curr.end, prev.end)
+			if fastStart > curr.end {
+				fastStart = curr.end
+			}
+			if fastEnd < fastStart {
+				fastEnd = fastStart
+			}
 
-			costs[row][col] = min(dCost, uCost, lCost) +
-				(*a)[row].Sub((*b)[col].Vector).Norm()
+			for col := curr.start; col < fastStart; col++ {
+				dCost := costs.boundsCheckedTableCost(row-1, col-1, prev)
+				uCost := costs.boundsCheckedTableCost(row-1, col, prev)
+				lCost := costs.boundsCheckedTableCost(row, col-1, curr)
+				prevMin := dCost
+				if uCost < prevMin {
+					prevMin = uCost
+				}
+				if lCost < prevMin {
+					prevMin = lCost
+				}
+				bPt := bPts[col]
+				dx := ax - bPt.X
+				dy := ay - bPt.Y
+				dz := az - bPt.Z
+				currRow[col] = prevMin + math.Sqrt(dx*dx+dy*dy+dz*dz)
+			}
+			for col := fastStart; col < fastEnd; col++ {
+				prevMin := prevRow[col-1]
+				if u := prevRow[col]; u < prevMin {
+					prevMin = u
+				}
+				if l := currRow[col-1]; l < prevMin {
+					prevMin = l
+				}
+				bPt := bPts[col]
+				dx := ax - bPt.X
+				dy := ay - bPt.Y
+				dz := az - bPt.Z
+				currRow[col] = prevMin + math.Sqrt(dx*dx+dy*dy+dz*dz)
+			}
+			for col := fastEnd; col < curr.end; col++ {
+				dCost := costs.boundsCheckedTableCost(row-1, col-1, prev)
+				uCost := costs.boundsCheckedTableCost(row-1, col, prev)
+				lCost := costs.boundsCheckedTableCost(row, col-1, curr)
+				prevMin := dCost
+				if uCost < prevMin {
+					prevMin = uCost
+				}
+				if lCost < prevMin {
+					prevMin = lCost
+				}
+				bPt := bPts[col]
+				dx := ax - bPt.X
+				dy := ay - bPt.Y
+				dz := az - bPt.Z
+				currRow[col] = prevMin + math.Sqrt(dx*dx+dy*dy+dz*dz)
+			}
 		}
 		prev = curr
 	}

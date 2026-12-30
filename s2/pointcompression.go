@@ -15,8 +15,12 @@
 package s2
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 
 	"github.com/golang/geo/r3"
 )
@@ -48,8 +52,6 @@ type xyzFaceSiTi struct {
 	level  int
 }
 
-const derivativeEncodingOrder = 2
-
 func appendFace(faces []faceRun, face int) []faceRun {
 	if len(faces) == 0 || faces[len(faces)-1].face != face {
 		return append(faces, faceRun{face, 1})
@@ -58,66 +60,7 @@ func appendFace(faces []faceRun, face int) []faceRun {
 	return faces
 }
 
-// encodePointsCompressed uses an optimized compressed format to encode the given values.
-func encodePointsCompressed(e *encoder, vertices []xyzFaceSiTi, level int) {
-	var faces []faceRun
-	for _, v := range vertices {
-		faces = appendFace(faces, v.face)
-	}
-	encodeFaces(e, faces)
-
-	type piQi struct {
-		pi, qi uint32
-	}
-	verticesPiQi := make([]piQi, len(vertices))
-	for i, v := range vertices {
-		verticesPiQi[i] = piQi{siTitoPiQi(v.si, level), siTitoPiQi(v.ti, level)}
-	}
-	piCoder, qiCoder := newNthDerivativeCoder(derivativeEncodingOrder), newNthDerivativeCoder(derivativeEncodingOrder)
-	for i, v := range verticesPiQi {
-		f := encodePointCompressed
-		if i == 0 {
-			// The first point will be just the (pi, qi) coordinates
-			// of the Point. NthDerivativeCoder will not save anything
-			// in that case, so we encode in fixed format rather than varint
-			// to avoid the varint overhead.
-			f = encodeFirstPointFixedLength
-		}
-		f(e, v.pi, v.qi, level, piCoder, qiCoder)
-	}
-
-	var offCenter []int
-	for i, v := range vertices {
-		if v.level != level {
-			offCenter = append(offCenter, i)
-		}
-	}
-	e.writeUvarint(uint64(len(offCenter)))
-	for _, idx := range offCenter {
-		e.writeUvarint(uint64(idx))
-		e.writeFloat64(vertices[idx].xyz.X)
-		e.writeFloat64(vertices[idx].xyz.Y)
-		e.writeFloat64(vertices[idx].xyz.Z)
-	}
-}
-
-func encodeFirstPointFixedLength(e *encoder, pi, qi uint32, level int, piCoder, qiCoder *nthDerivativeCoder) {
-	// Do not ZigZagEncode the first point, since it cannot be negative.
-	codedPi, codedQi := piCoder.encode(int32(pi)), qiCoder.encode(int32(qi))
-	// Interleave to reduce overhead from two partial bytes to one.
-	interleaved := interleaveUint32(uint32(codedPi), uint32(codedQi))
-
-	// Write as little endian.
-	bytesRequired := (level + 7) / 8 * 2
-	for range bytesRequired {
-		e.writeUint8(uint8(interleaved))
-		interleaved >>= 8
-	}
-}
-
-// encodePointCompressed encodes points into e.
-// Given a sequence of Points assumed to be the center of level-k cells,
-// compresses it into a stream using the following method:
+// encodePointsCompressed encodes points into e using the following method:
 // - decompose the points into (face, si, ti) tuples.
 // - run-length encode the faces, combining face number and count into a
 //
@@ -150,14 +93,82 @@ func encodeFirstPointFixedLength(e *encoder, pi, qi uint32, level int, piCoder, 
 // To encode leaf cells, this requires 8 bytes for the first vertex plus
 // an average of 3.8 bytes for each additional vertex, when computed on
 // Google's geographic repository.
-func encodePointCompressed(e *encoder, pi, qi uint32, level int, piCoder, qiCoder *nthDerivativeCoder) {
-	// ZigZagEncode, as varint requires the maximum number of bytes for
-	// negative numbers.
-	zzPi := zigzagEncode(piCoder.encode(int32(pi)))
-	zzQi := zigzagEncode(qiCoder.encode(int32(qi)))
-	// Interleave to reduce overhead from two partial bytes to one.
-	interleaved := interleaveUint32(zzPi, zzQi)
-	e.writeUvarint(interleaved)
+func encodePointsCompressed(e *encoder, vertices []xyzFaceSiTi, level int) {
+	var faces []faceRun
+	for _, v := range vertices {
+		faces = appendFace(faces, v.face)
+	}
+	encodeFaces(e, faces)
+
+	if len(vertices) > 0 {
+		// Batch varints into a stack buffer to avoid per-vertex io.Writer
+		// calls and heap escapes of temporary varint buffers.
+		var chunk [512]byte
+		pos := 0
+		flush := func() {
+			if e.err == nil && pos > 0 {
+				_, e.err = e.w.Write(chunk[:pos])
+			}
+			pos = 0
+		}
+
+		// 2nd-order derivative coding inlined on the stack.
+		// First point is written fixed-length without zigzag encoding since it cannot be negative.
+		pi0 := int32(siTitoPiQi(vertices[0].si, level))
+		qi0 := int32(siTitoPiQi(vertices[0].ti, level))
+		interleaved := interleaveUint32(uint32(pi0), uint32(qi0))
+		bytesRequired := (level + 7) / 8 * 2
+		for range bytesRequired {
+			chunk[pos] = uint8(interleaved)
+			pos++
+			interleaved >>= 8
+		}
+
+		var pi1, qi1 int32
+		if len(vertices) > 1 {
+			// Second point: 1st-order derivative (m == 1).
+			pi := int32(siTitoPiQi(vertices[1].si, level))
+			qi := int32(siTitoPiQi(vertices[1].ti, level))
+			pi1 = pi - pi0
+			pi0 = pi
+			qi1 = qi - qi0
+			qi0 = qi
+			pos += binary.PutUvarint(chunk[pos:], interleaveUint32(zigzagEncode(pi1), zigzagEncode(qi1)))
+
+			// Remaining points: 2nd-order derivative (m == 2).
+			for _, v := range vertices[2:] {
+				if pos+binary.MaxVarintLen64 > len(chunk) {
+					flush()
+				}
+				pi := int32(siTitoPiQi(v.si, level))
+				qi := int32(siTitoPiQi(v.ti, level))
+				dp1 := pi - pi0
+				pi0 = pi
+				dp2 := dp1 - pi1
+				pi1 = dp1
+				dq1 := qi - qi0
+				qi0 = qi
+				dq2 := dq1 - qi1
+				qi1 = dq1
+				pos += binary.PutUvarint(chunk[pos:], interleaveUint32(zigzagEncode(dp2), zigzagEncode(dq2)))
+			}
+		}
+		flush()
+	}
+
+	var offCenter []int
+	for i, v := range vertices {
+		if v.level != level {
+			offCenter = append(offCenter, i)
+		}
+	}
+	e.writeUvarint(uint64(len(offCenter)))
+	for _, idx := range offCenter {
+		e.writeUvarint(uint64(idx))
+		e.writeFloat64(vertices[idx].xyz.X)
+		e.writeFloat64(vertices[idx].xyz.Y)
+		e.writeFloat64(vertices[idx].xyz.Z)
+	}
 }
 
 type faceRun struct {
@@ -237,31 +248,145 @@ func (fi *facesIterator) next() (ok bool) {
 	return true
 }
 
+var errVarintOverflow = errors.New("binary: varint overflows a 64-bit integer")
+
+// readUvarintBytesReader decodes an unsigned varint directly from a *bytes.Reader
+// without io.ByteReader interface dispatch on every byte.
+func readUvarintBytesReader(r *bytes.Reader) (uint64, error) {
+	var x uint64
+	var s uint
+	for i := range binary.MaxVarintLen64 {
+		b, err := r.ReadByte()
+		if err != nil {
+			if i > 0 && err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return x, err
+		}
+		if b < 0x80 {
+			if i == binary.MaxVarintLen64-1 && b > 1 {
+				return x, errVarintOverflow
+			}
+			return x | uint64(b)<<s, nil
+		}
+		x |= uint64(b&0x7f) << s
+		s += 7
+	}
+	return x, errVarintOverflow
+}
+
+// readUvarintBytesBuffer decodes an unsigned varint directly from a *bytes.Buffer
+// without io.ByteReader interface dispatch on every byte.
+func readUvarintBytesBuffer(r *bytes.Buffer) (uint64, error) {
+	var x uint64
+	var s uint
+	for i := range binary.MaxVarintLen64 {
+		b, err := r.ReadByte()
+		if err != nil {
+			if i > 0 && err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return x, err
+		}
+		if b < 0x80 {
+			if i == binary.MaxVarintLen64-1 && b > 1 {
+				return x, errVarintOverflow
+			}
+			return x | uint64(b)<<s, nil
+		}
+		x |= uint64(b&0x7f) << s
+		s += 7
+	}
+	return x, errVarintOverflow
+}
+
+// facePiQiToUnitPoint converts a (face, pi, qi) coordinate at the given level
+// (with precomputed invScale = 1 / 2^level) directly to a unit-length Point.
+func facePiQiToUnitPoint(face int, pi, qi uint32, invScale float64) Point {
+	s := (float64(pi) + 0.5) * invScale
+	var u float64
+	if s >= 0.5 {
+		u = (1.0 / 3.0) * (4*s*s - 1)
+	} else {
+		t := 1 - s
+		u = (1.0 / 3.0) * (1 - 4*t*t)
+	}
+	st := (float64(qi) + 0.5) * invScale
+	var v float64
+	if st >= 0.5 {
+		v = (1.0 / 3.0) * (4*st*st - 1)
+	} else {
+		t := 1 - st
+		v = (1.0 / 3.0) * (1 - 4*t*t)
+	}
+	// Compute p in face (X, Y, Z) order so the squared-norm summation matches
+	// r3.Vector.Normalize() bit-for-bit across all 6 faces (preserving exact
+	// cell-center detection in xyzToFaceSiTi on re-encode).
+	p := faceUVToXYZ(face, u, v)
+	invNorm := 1.0 / math.Sqrt(p.X*p.X+p.Y*p.Y+p.Z*p.Z)
+	return Point{r3.Vector{X: invNorm * p.X, Y: invNorm * p.Y, Z: invNorm * p.Z}}
+}
+
 func decodePointsCompressed(d *decoder, level int, n int) []Point {
 	faces := decodeFaces(n, d)
 	if d.err != nil {
 		return nil
 	}
 
-	piCoder := newNthDerivativeCoder(derivativeEncodingOrder)
-	qiCoder := newNthDerivativeCoder(derivativeEncodingOrder)
-
-	iter := facesIterator{faces: faces}
 	points := make([]Point, 0, min(n, maxInitialDecodeCap))
-	for i := range n {
-		decodeFn := decodePointCompressed
-		if i == 0 {
-			decodeFn = decodeFirstPointFixedLength
+	if n > 0 {
+		// 2^-level is an exact power of 2 in IEEE-754 float64, so multiplying
+		// by invScale is bit-identical to dividing by 2^level.
+		invScale := 1.0 / float64(uint64(1)<<uint(level))
+
+		// Concrete reader fast paths avoid per-byte io.ByteReader interface calls.
+		br, isBytesReader := d.r.(*bytes.Reader)
+		bb, isBytesBuffer := d.r.(*bytes.Buffer)
+
+		// Decode vertex 0 (fixed-length little-endian, no zigzag).
+		bytesToRead := (level + 7) / 8 * 2
+		var interleaved uint64
+		for i := range bytesToRead {
+			rr := d.readUint8()
+			interleaved |= uint64(rr) << uint(i*8)
 		}
-		pi, qi := decodeFn(d, level, piCoder, qiCoder)
 		if d.err != nil {
 			return nil
 		}
-		if !iter.next() {
-			d.err = fmt.Errorf("ran out of faces at target %d", i)
-			return nil
+		piCoded, qiCoded := deinterleaveUint32(interleaved)
+		pi0 := int32(piCoded)
+		qi0 := int32(qiCoded)
+		var pi1, qi1 int32
+
+		first := true
+		for _, fr := range faces {
+			count := fr.count
+			face := fr.face
+			if first {
+				first = false
+				points = append(points, facePiQiToUnitPoint(face, uint32(pi0), uint32(qi0), invScale))
+				count--
+			}
+			for range count {
+				var code uint64
+				if isBytesReader {
+					code, d.err = readUvarintBytesReader(br)
+				} else if isBytesBuffer {
+					code, d.err = readUvarintBytesBuffer(bb)
+				} else {
+					code = d.readUvarint()
+				}
+				if d.err != nil {
+					return nil
+				}
+				piZigzag, qiZigzag := deinterleaveUint32(code)
+				pi1 += zigzagDecode(piZigzag)
+				pi0 += pi1
+				qi1 += zigzagDecode(qiZigzag)
+				qi0 += qi1
+				points = append(points, facePiQiToUnitPoint(face, uint32(pi0), uint32(qi0), invScale))
+			}
 		}
-		points = append(points, Point{facePiQitoXYZ(iter.curFace, pi, qi, level)})
 	}
 
 	numOffCenter := d.readUvarint()
@@ -290,31 +415,12 @@ func decodePointsCompressed(d *decoder, level int, n int) []Point {
 	return points
 }
 
-func decodeFirstPointFixedLength(d *decoder, level int, piCoder, qiCoder *nthDerivativeCoder) (pi, qi uint32) {
-	bytesToRead := (level + 7) / 8 * 2
-	var interleaved uint64
-	for i := range bytesToRead {
-		rr := d.readUint8()
-		interleaved |= (uint64(rr) << uint(i*8))
-	}
-
-	piCoded, qiCoded := deinterleaveUint32(interleaved)
-
-	return uint32(piCoder.decode(int32(piCoded))), uint32(qiCoder.decode(int32(qiCoded)))
-}
-
 func zigzagEncode(x int32) uint32 {
 	return (uint32(x) << 1) ^ uint32(x>>31)
 }
 
 func zigzagDecode(x uint32) int32 {
 	return int32((x >> 1) ^ uint32((int32(x&1)<<31)>>31))
-}
-
-func decodePointCompressed(d *decoder, level int, piCoder, qiCoder *nthDerivativeCoder) (pi, qi uint32) {
-	interleavedZigZagEncodedDerivPiQi := d.readUvarint()
-	piZigzag, qiZigzag := deinterleaveUint32(interleavedZigZagEncodedDerivPiQi)
-	return uint32(piCoder.decode(zigzagDecode(piZigzag))), uint32(qiCoder.decode(zigzagDecode(qiZigzag)))
 }
 
 // We introduce a new coordinate system (pi, qi), which is (si, ti)
@@ -332,11 +438,11 @@ func stToPiQi(s float64, level uint) uint32 {
 	return uint32(s * float64(int(1)<<level))
 }
 
-// siTitoPiQi returns the value transformed into the PiQi coordinate spade.
-// encodeFirstPointFixedLength encodes the return value using level bits,
-// so we clamp si to the range [0, 2**level - 1] before trying to encode
-// it. This is okay because if si == maxSiTi, then it is not a cell center
-// anyway and will be encoded separately as an off-center point.
+// siTitoPiQi returns the value transformed into the PiQi coordinate space.
+// The first point is encoded using level bits per coordinate, so we clamp si
+// to the range [0, 2**level - 1] before trying to encode it. This is okay
+// because if si == maxSiTi, then it is not a cell center anyway and will be
+// encoded separately as an off-center point.
 func siTitoPiQi(siTi uint32, level int) uint32 {
 	s := uint(siTi)
 	const max = maxSiTi - 1
@@ -345,17 +451,4 @@ func siTitoPiQi(siTi uint32, level int) uint32 {
 	}
 
 	return uint32(s >> (MaxLevel + 1 - uint(level)))
-}
-
-// piQiToST returns the value transformed to ST space.
-func piQiToST(pi uint32, level int) float64 {
-	// We want to recover the position at the center of the cell. If the point
-	// was snapped to the center of the cell, then math.Modf(s * 2^level) == 0.5.
-	// Inverting STtoPiQi gives:
-	// s = (pi + 0.5) / 2^level.
-	return (float64(pi) + 0.5) / float64(int(1)<<uint(level))
-}
-
-func facePiQitoXYZ(face int, pi, qi uint32, level int) r3.Vector {
-	return faceUVToXYZ(face, stToUV(piQiToST(pi, level)), stToUV(piQiToST(qi, level))).Normalize()
 }
