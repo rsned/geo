@@ -886,6 +886,23 @@ func (l *Loop) Normalize() {
 	}
 }
 
+// Clone returns a deep copy of this loop with its own spatial index.
+func (l *Loop) Clone() *Loop {
+	if l == nil {
+		return nil
+	}
+	clone := &Loop{
+		vertices:       append([]Point(nil), l.vertices...),
+		originInside:   l.originInside,
+		depth:          l.depth,
+		bound:          l.bound,
+		subregionBound: l.subregionBound,
+		index:          NewShapeIndex(),
+	}
+	clone.index.Add(clone)
+	return clone
+}
+
 // Invert reverses the order of the loop vertices, effectively complementing the
 // region represented by the loop. For example, the loop ABCD (with edges
 // AB, BC, CD, DA) becomes the loop DCBA (with edges DC, CB, BA, AD).

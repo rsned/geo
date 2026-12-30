@@ -19,6 +19,8 @@ import (
 	"io"
 	"math"
 	"slices"
+
+	"github.com/golang/geo/s1"
 )
 
 // Polygon represents a sequence of zero or more loops; recall that the
@@ -182,6 +184,36 @@ func PolygonFromOrientedLoops(loops []*Loop) *Polygon {
 	}
 
 	return p
+}
+
+// Clone returns a deep copy of this polygon with independent loops and spatial index.
+func (p *Polygon) Clone() *Polygon {
+	if p == nil {
+		return nil
+	}
+	clone := &Polygon{
+		loops:          make([]*Loop, len(p.loops)),
+		bound:          p.bound,
+		subregionBound: p.subregionBound,
+		numVertices:    p.numVertices,
+		hasHoles:       p.hasHoles,
+	}
+	for i, l := range p.loops {
+		clone.loops[i] = l.Clone()
+	}
+	clone.initEdgesAndIndex()
+	return clone
+}
+
+// PolygonFromComplement returns a new Polygon that is the complement of p.
+// If p is nil or empty, it returns FullPolygon().
+func PolygonFromComplement(p *Polygon) *Polygon {
+	if p == nil {
+		return FullPolygon()
+	}
+	c := p.Clone()
+	c.Invert()
+	return c
 }
 
 // Invert inverts the polygon (replaces it by its complement).
@@ -593,7 +625,7 @@ func (p *Polygon) RectBound() Rect { return p.bound }
 func (p *Polygon) ContainsPoint(point Point) bool {
 	// NOTE: A bounds check slows down this function by about 50%. It is
 	// worthwhile only when it might allow us to delay building the index.
-	if !p.index.IsFresh() && !p.bound.ContainsPoint(point) {
+	if p.index != nil && !p.index.IsFresh() && !p.bound.ContainsPoint(point) {
 		return false
 	}
 
@@ -1000,6 +1032,68 @@ func (p *Polygon) anyLoopIntersects(o *Loop) bool {
 		}
 	}
 	return false
+}
+
+// DistanceToPoint returns the shortest spherical distance from x to the polygon
+// (including its interior). Returns 0 if x is contained in the polygon, or
+// s1.InfAngle() if the polygon is empty.
+func (p *Polygon) DistanceToPoint(x Point) s1.Angle {
+	if p == nil || p.IsEmpty() {
+		return s1.InfAngle()
+	}
+	if p.IsFull() || p.ContainsPoint(x) {
+		return 0
+	}
+	return p.DistanceToBoundary(x)
+}
+
+// DistanceToBoundary returns the shortest spherical distance from x to the
+// polygon's boundary edges. Returns s1.InfAngle() if the polygon is empty or full.
+func (p *Polygon) DistanceToBoundary(x Point) s1.Angle {
+	if p == nil || p.NumEdges() == 0 {
+		return s1.InfAngle()
+	}
+	idx := p.index
+	if idx == nil {
+		idx = NewShapeIndex()
+		idx.Add(p)
+	}
+	opts := NewClosestEdgeQueryOptions().IncludeInteriors(false)
+	q := NewClosestEdgeQuery(idx, opts)
+	return q.Distance(NewMinDistanceToPointTarget(x)).Angle()
+}
+
+// Project returns the closest point in the polygon (including its interior) to x.
+// If x is contained in the polygon, or the polygon is empty or nil, x is returned unchanged.
+func (p *Polygon) Project(x Point) Point {
+	if p == nil || p.IsEmpty() {
+		return x
+	}
+	if p.IsFull() || p.ContainsPoint(x) {
+		return x
+	}
+	return p.ProjectToBoundary(x)
+}
+
+// ProjectToBoundary returns the closest point on the polygon's boundary to x.
+// If the polygon is empty, full, or nil (has no boundary edges), x is returned unchanged.
+func (p *Polygon) ProjectToBoundary(x Point) Point {
+	if p == nil || p.NumEdges() == 0 {
+		return x
+	}
+	idx := p.index
+	if idx == nil {
+		idx = NewShapeIndex()
+		idx.Add(p)
+	}
+	opts := NewClosestEdgeQueryOptions().IncludeInteriors(false)
+	q := NewClosestEdgeQuery(idx, opts)
+	res := q.findEdge(NewMinDistanceToPointTarget(x), *opts.common)
+	if res.IsEmpty() {
+		return x
+	}
+	edge := idx.Shape(res.ShapeID()).Edge(int(res.EdgeID()))
+	return Project(x, edge.V0, edge.V1)
 }
 
 // Area returns the area of the polygon interior, i.e. the region on the left side
