@@ -281,6 +281,13 @@ func expensiveSign(a, b, c Point) Direction {
 		return detSign
 	}
 
+	// Retry in zero-allocation double-double (~106-bit) precision before falling
+	// back to arbitrary-precision big.Float arithmetic.
+	detSign = ddSign(a, b, c)
+	if detSign != Indeterminate {
+		return detSign
+	}
+
 	// Otherwise fall back to exact arithmetic and symbolic permutations.
 	return exactSign(a, b, c, true)
 }
@@ -504,9 +511,13 @@ func CompareDistances(x, a, b Point) int {
 		// Angles > 135 degrees. sin^2(angle) is decreasing in this range.
 		sign = -triageCompareSin2Distances(x, a, b)
 	}
-	// C++ adds an additional check here using 80-bit floats.
-	// This is skipped in Go because we only have 32 and 64 bit floats.
+	if sign != 0 {
+		return sign
+	}
 
+	// Retry in zero-allocation double-double (~106-bit) precision before falling
+	// back to arbitrary-precision big.Float arithmetic.
+	sign = ddCompareDistances(x, a, b)
 	if sign != 0 {
 		return sign
 	}
@@ -648,6 +659,13 @@ func CompareDistance(x, y Point, r s1.ChordAngle) int {
 		return sign
 	}
 
+	// Optimization for (r == 0 && x == y) to avoid falling back to higher
+	// precision arithmetic. Guard against zero/non-finite vectors where
+	// exactCompareDistance does not return 0.
+	if r == 0 && x == y && x.Norm2() > 0 && isFinite(x.Norm2()) {
+		return 0
+	}
+
 	// Unlike with CompareDistances, it's not worth using the sin^2 method
 	// when the distance limit is near 180 degrees because the ChordAngle
 	// representation itself has has a rounding error of up to 2e-8 radians for
@@ -658,6 +676,13 @@ func CompareDistance(x, y Point, r s1.ChordAngle) int {
 			return sign
 		}
 	}
+
+	// Retry in zero-allocation double-double (~106-bit) precision before falling
+	// back to arbitrary-precision big.Float arithmetic.
+	if sign = ddCompareDistance(x, y, float64(r)); sign != 0 {
+		return sign
+	}
+
 	return exactCompareDistance(r3.PreciseVectorFromVector(x.Vector), r3.PreciseVectorFromVector(y.Vector), big.NewFloat(float64(r)).SetPrec(big.MaxPrec))
 }
 
@@ -733,6 +758,10 @@ func exactCompareDistance(x, y r3.PreciseVector, r2 *big.Float) int {
 func SignDotProd(a, b Point) int {
 	sign := triageSignDotProd(a, b)
 	if sign != 0 {
+		return sign
+	}
+
+	if sign = ddSignDotProd(a, b); sign != 0 {
 		return sign
 	}
 
@@ -834,6 +863,10 @@ func CircleEdgeIntersectionOrdering(a, b, c, d, m, n Point) int {
 	// back to more precision.
 	if (a == c && b == d) || (a == d && b == c) {
 		return 0
+	}
+
+	if ans = ddIntersectionOrdering(a, b, c, d, m, n); ans != 0 {
+		return ans
 	}
 
 	return exactIntersectionOrdering(
