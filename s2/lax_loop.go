@@ -85,5 +85,4 @@ func (l *LaxLoop) typeTag() typeTag                  { return typeTagNone }
 func (l *LaxLoop) privateInterface()                 {}
 
 // TODO(roberts): Remaining to be ported from C++:
-// LaxClosedPolyline
 // VertexIDLaxLoop
