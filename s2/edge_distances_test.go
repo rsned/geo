@@ -16,6 +16,7 @@ package s2
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -898,3 +899,184 @@ func TestEdgeDistancesPointToRight(t *testing.T) {
 //
 // TestEdgeDistancesEdgeBNearEdgeA
 // TestProjectError
+
+func BenchmarkDistanceFromSegment(b *testing.B) {
+	const batchSize = 256
+	for _, pos := range []string{"interior", "endpoint", "antipodal"} {
+		b.Run("pos="+pos, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			items := makeBenchmarkPointEdges(pos, batchSize, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				it := items[i&(batchSize-1)]
+				DistanceFromSegment(it.x, it.a, it.b)
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkUpdateMinDistance(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	items := makeBenchmarkPointEdges("interior", batchSize, rng)
+
+	b.Run("hit=updated", func(b *testing.B) {
+		limit := s1.InfChordAngle()
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			it := items[i&(batchSize-1)]
+			UpdateMinDistance(it.x, it.a, it.b, limit)
+			i++
+		}
+	})
+
+	b.Run("hit=pruned", func(b *testing.B) {
+		limit := s1.ChordAngleFromAngle(1e-4)
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			it := items[i&(batchSize-1)]
+			UpdateMinDistance(it.x, it.a, it.b, limit)
+			i++
+		}
+	})
+}
+
+func BenchmarkProject(b *testing.B) {
+	const batchSize = 256
+	for _, pos := range []string{"interior", "endpoint"} {
+		b.Run("pos="+pos, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			items := makeBenchmarkPointEdges(pos, batchSize, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				it := items[i&(batchSize-1)]
+				Project(it.x, it.a, it.b)
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkInterpolate(b *testing.B) {
+	const batchSize = 256
+
+	b.Run("case=normal", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(1))
+		pts := make([]Point, batchSize)
+		for i := range pts {
+			pts[i] = randomPoint(rng)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			Interpolate(0.37, pts[i&(batchSize-1)], pts[(i+1)&(batchSize-1)])
+			i++
+		}
+	})
+
+	b.Run("case=antipodal", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(2))
+		pts := make([]Point, batchSize)
+		for i := range pts {
+			pts[i] = randomPoint(rng)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			p := pts[i&(batchSize-1)]
+			Interpolate(0.37, p, Point{p.Mul(-1)})
+			i++
+		}
+	})
+}
+
+func BenchmarkInterpolateAtDistance(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+	dist := s1.Angle(0.25)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		InterpolateAtDistance(dist, pts[i&(batchSize-1)], pts[(i+1)&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkEdgePairClosestPoints(b *testing.B) {
+	const batchSize = 256
+	const maxAttempts = batchSize * 100
+	type edgePair struct {
+		a0, a1, b0, b1 Point
+	}
+
+	b.Run("case=disjoint", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(1))
+		pairs := make([]edgePair, 0, batchSize)
+		for attempts := 0; len(pairs) < batchSize && attempts < maxAttempts; attempts++ {
+			a0, a1, b0, b1 := randomPoint(rng), randomPoint(rng), randomPoint(rng), randomPoint(rng)
+			if CrossingSign(a0, a1, b0, b1) == DoNotCross {
+				pairs = append(pairs, edgePair{a0: a0, a1: a1, b0: b0, b1: b1})
+			}
+		}
+		if len(pairs) < batchSize {
+			b.Fatalf("BenchmarkEdgePairClosestPoints/case=disjoint: generated %d/%d disjoint edge pairs", len(pairs), batchSize)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			p := pairs[i&(batchSize-1)]
+			EdgePairClosestPoints(p.a0, p.a1, p.b0, p.b1)
+			i++
+		}
+	})
+
+	b.Run("case=crossing", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(2))
+		edges := makeBenchmarkCrossingEdges(b, batchSize, 1.0, rng)
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			e := edges[i&(batchSize-1)]
+			EdgePairClosestPoints(e[0], e[1], e[2], e[3])
+			i++
+		}
+	})
+}
+
+type benchmarkPointEdge struct {
+	x, a, b Point
+}
+
+func makeBenchmarkPointEdges(kind string, n int, rng *rand.Rand) []benchmarkPointEdge {
+	items := make([]benchmarkPointEdge, n)
+	for i := range items {
+		f := randomFrameAtPoint(randomPoint(rng), rng)
+		origin := f.col(0)
+		d1 := f.col(1)
+		d2 := f.col(2)
+		a := Point{origin.Sub(d1.Mul(0.1)).Normalize()}
+		b := Point{origin.Add(d1.Mul(0.1)).Normalize()}
+		var x Point
+		switch kind {
+		case "interior":
+			x = Point{origin.Add(d2.Mul(0.05)).Normalize()}
+		case "endpoint":
+			x = Point{origin.Add(d1.Mul(0.5)).Add(d2.Mul(0.05)).Normalize()}
+		case "antipodal":
+			x = Point{origin.Mul(-1).Add(d2.Mul(0.05)).Normalize()}
+		default:
+			panic("unknown benchmark point-edge kind: " + kind)
+		}
+		items[i] = benchmarkPointEdge{x: x, a: a, b: b}
+	}
+	return items
+}

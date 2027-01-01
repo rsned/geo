@@ -16,6 +16,7 @@ package s2
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/s1"
@@ -169,3 +170,123 @@ func TestAngleContainsVertex(t *testing.T) {
 // func TestEdgeCrossingsExactIntersectionUnderflow(t* testing.T)
 // func TestEdgeCrossingsExactIntersectionSign(t* testing.T)
 // func TestEdgeCrossingsIntersectionInvariants(t* testing.T)
+
+func BenchmarkIntersection(b *testing.B) {
+	const batchSize = 256
+	const maxAttempts = batchSize * 100
+
+	b.Run("angle=90deg", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(1))
+		edges := makeBenchmarkCrossingEdges(b, batchSize, 1.0, rng)
+		if _, ok := intersectionStable(edges[0][0], edges[0][1], edges[0][2], edges[0][3]); !ok {
+			b.Fatalf("BenchmarkIntersection/angle=90deg: intersectionStable = %v, want true", ok)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			e := edges[i&(batchSize-1)]
+			Intersection(e[0], e[1], e[2], e[3])
+			i++
+		}
+	})
+
+	b.Run("angle=1e-4rad", func(b *testing.B) {
+		rng := rand.New(rand.NewSource(2))
+		edges := makeBenchmarkCrossingEdges(b, batchSize, 1e-4, rng)
+		if _, ok := intersectionStable(edges[0][0], edges[0][1], edges[0][2], edges[0][3]); !ok {
+			b.Fatalf("BenchmarkIntersection/angle=1e-4rad: intersectionStable = %v, want true", ok)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			e := edges[i&(batchSize-1)]
+			Intersection(e[0], e[1], e[2], e[3])
+			i++
+		}
+	})
+
+	b.Run("angle=nearParallelExact", func(b *testing.B) {
+		// Asymmetric crossing edges at a tiny angle: endpoints are far from
+		// each other so projection() cannot cancel the error, forcing
+		// intersectionStable to fail and fall back to intersectionExact.
+		rng := rand.New(rand.NewSource(3))
+		edges := make([][4]Point, 0, batchSize)
+		for attempts := 0; len(edges) < batchSize && attempts < maxAttempts; attempts++ {
+			f := randomFrameAtPoint(randomPoint(rng), rng)
+			p := f.col(0)
+			d1 := f.col(1)
+			d2 := Point{d1.Add(f.col(2).Mul(1e-13)).Normalize()}
+			a := Point{p.Sub(d1.Mul(0.5)).Normalize()}
+			bb := Point{p.Add(d1.Mul(0.5)).Normalize()}
+			c := Point{p.Sub(d2.Mul(0.05)).Normalize()}
+			d := Point{p.Add(d2.Mul(0.05)).Normalize()}
+			if _, ok := intersectionStable(a, bb, c, d); !ok && CrossingSign(a, bb, c, d) == Cross {
+				edges = append(edges, [4]Point{a, bb, c, d})
+			}
+		}
+		if len(edges) < batchSize {
+			b.Fatalf("BenchmarkIntersection/angle=nearParallelExact: generated %d/%d edges", len(edges), batchSize)
+		}
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			e := edges[i&(batchSize-1)]
+			Intersection(e[0], e[1], e[2], e[3])
+			i++
+		}
+	})
+
+	b.Run("angle=collinearSymbolic", func(b *testing.B) {
+		// Overlapping collinear edges on the equator have zero exact cross
+		// product between their normals, triggering the symbolic endpoint pick.
+		a0 := PointFromCoords(1, 0, 0)
+		a1 := PointFromCoords(math.Cos(0.4), math.Sin(0.4), 0)
+		b0 := PointFromCoords(math.Cos(0.2), math.Sin(0.2), 0)
+		b1 := PointFromCoords(math.Cos(0.6), math.Sin(0.6), 0)
+		if _, ok := intersectionStable(a0, a1, b0, b1); ok {
+			b.Fatalf("BenchmarkIntersection/angle=collinearSymbolic: intersectionStable = %v, want false", ok)
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			Intersection(a0, a1, b0, b1)
+		}
+	})
+}
+
+func BenchmarkAngleContainsVertex(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		AngleContainsVertex(pts[i&(batchSize-1)], pts[(i+1)&(batchSize-1)], pts[(i+2)&(batchSize-1)])
+		i++
+	}
+}
+
+func makeBenchmarkCrossingEdges(b *testing.B, n int, slope float64, rng *rand.Rand) [][4]Point {
+	b.Helper()
+	maxAttempts := n * 100
+	edges := make([][4]Point, 0, n)
+	for attempts := 0; len(edges) < n && attempts < maxAttempts; attempts++ {
+		f := randomFrameAtPoint(randomPoint(rng), rng)
+		p := f.col(0)
+		d1 := f.col(1)
+		d2 := Point{d1.Add(f.col(2).Mul(slope)).Normalize()}
+		a := Point{p.Sub(d1.Mul(0.1)).Normalize()}
+		bb := Point{p.Add(d1.Mul(0.1)).Normalize()}
+		c := Point{p.Sub(d2.Mul(0.1)).Normalize()}
+		d := Point{p.Add(d2.Mul(0.1)).Normalize()}
+		if CrossingSign(a, bb, c, d) == Cross {
+			edges = append(edges, [4]Point{a, bb, c, d})
+		}
+	}
+	if len(edges) < n {
+		b.Fatalf("makeBenchmarkCrossingEdges(n=%d, slope=%g): generated %d/%d edges", n, slope, len(edges), n)
+	}
+	return edges
+}
