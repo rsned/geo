@@ -238,6 +238,10 @@ func (fi *facesIterator) next() (ok bool) {
 }
 
 func decodePointsCompressed(d *decoder, level int, n int) []Point {
+	if level < 0 || level > MaxLevel {
+		d.err = fmt.Errorf("invalid compression level %d", level)
+		return nil
+	}
 	faces := decodeFaces(n, d)
 	if d.err != nil {
 		return nil
@@ -245,6 +249,7 @@ func decodePointsCompressed(d *decoder, level int, n int) []Point {
 
 	piCoder := newNthDerivativeCoder(derivativeEncodingOrder)
 	qiCoder := newNthDerivativeCoder(derivativeEncodingOrder)
+	maxPiQi := uint32(1) << uint(level)
 
 	iter := facesIterator{faces: faces}
 	points := make([]Point, 0, min(n, maxInitialDecodeCap))
@@ -255,6 +260,10 @@ func decodePointsCompressed(d *decoder, level int, n int) []Point {
 		}
 		pi, qi := decodeFn(d, level, piCoder, qiCoder)
 		if d.err != nil {
+			return nil
+		}
+		if pi >= maxPiQi || qi >= maxPiQi {
+			d.err = fmt.Errorf("decoded (pi, qi) = (%d, %d) out of range [0, %d)", pi, qi, maxPiQi)
 			return nil
 		}
 		if !iter.next() {

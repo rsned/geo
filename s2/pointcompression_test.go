@@ -490,3 +490,69 @@ func TestDecodeFacesAcceptsExactRunCounts(t *testing.T) {
 		t.Errorf("decodeFaces(3) = %v, want %v", got, want)
 	}
 }
+
+func TestDecodePointsCompressedBounds(t *testing.T) {
+	type coord struct {
+		pi, qi int32
+	}
+	tests := []struct {
+		name    string
+		level   int
+		coords  []coord
+		wantErr bool
+	}{
+		{name: "level_negative", level: -1, coords: []coord{{pi: 0, qi: 0}}, wantErr: true},
+		{name: "level_above_max", level: MaxLevel + 1, coords: []coord{{pi: 0, qi: 0}}, wantErr: true},
+		{name: "level_0_valid_origin", level: 0, coords: []coord{{pi: 0, qi: 0}}, wantErr: false},
+		{name: "level_0_invalid_pi_second_point", level: 0, coords: []coord{{pi: 0, qi: 0}, {pi: 1, qi: 0}}, wantErr: true},
+		{name: "level_0_invalid_qi_second_point", level: 0, coords: []coord{{pi: 0, qi: 0}, {pi: 0, qi: 1}}, wantErr: true},
+		{name: "level_2_valid_max", level: 2, coords: []coord{{pi: 3, qi: 3}}, wantErr: false},
+		{name: "level_2_invalid_pi", level: 2, coords: []coord{{pi: 4, qi: 0}}, wantErr: true},
+		{name: "level_2_invalid_qi", level: 2, coords: []coord{{pi: 0, qi: 4}}, wantErr: true},
+		{name: "level_2_negative_first_derivative_wrap", level: 2, coords: []coord{{pi: 0, qi: 0}, {pi: 0, qi: -1}}, wantErr: true},
+		{name: "level_2_negative_second_derivative_wrap", level: 2, coords: []coord{{pi: 1, qi: 1}, {pi: 0, qi: 0}, {pi: -1, qi: 0}}, wantErr: true},
+		{name: "level_30_valid_max", level: MaxLevel, coords: []coord{{pi: (1 << MaxLevel) - 1, qi: (1 << MaxLevel) - 1}}, wantErr: false},
+		{name: "level_30_invalid_pi", level: MaxLevel, coords: []coord{{pi: 1 << MaxLevel, qi: 0}}, wantErr: true},
+		{name: "level_30_invalid_qi", level: MaxLevel, coords: []coord{{pi: 0, qi: 1 << MaxLevel}}, wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if tc.level >= 0 && tc.level <= MaxLevel {
+				e := &encoder{w: &buf}
+				encodeFaceRun(e, faceRun{face: 0, count: len(tc.coords)})
+				piCoder := newNthDerivativeCoder(derivativeEncodingOrder)
+				qiCoder := newNthDerivativeCoder(derivativeEncodingOrder)
+				for i, c := range tc.coords {
+					if i == 0 {
+						encodeFirstPointFixedLength(e, uint32(c.pi), uint32(c.qi), tc.level, piCoder, qiCoder)
+					} else {
+						encodePointCompressed(e, uint32(c.pi), uint32(c.qi), tc.level, piCoder, qiCoder)
+					}
+				}
+				e.writeUvarint(0) // numOffCenter
+				if e.err != nil {
+					t.Fatalf("encoding fixture(level=%d, coords=%v) failed: %v", tc.level, tc.coords, e.err)
+				}
+			}
+
+			d := &decoder{r: bytes.NewReader(buf.Bytes())}
+			got := decodePointsCompressed(d, tc.level, len(tc.coords))
+			if tc.wantErr {
+				if d.err == nil || errors.Is(d.err, io.EOF) || errors.Is(d.err, io.ErrUnexpectedEOF) {
+					t.Errorf("decodePointsCompressed(level=%d, coords=%v) = (%v, err=%v), want non-EOF error",
+						tc.level, tc.coords, got, d.err)
+				}
+				return
+			}
+			if d.err != nil {
+				t.Errorf("decodePointsCompressed(level=%d, coords=%v) err = %v, want nil", tc.level, tc.coords, d.err)
+			}
+			if len(got) != len(tc.coords) {
+				t.Errorf("len(decodePointsCompressed(level=%d, coords=%v)) = %d, want %d",
+					tc.level, tc.coords, len(got), len(tc.coords))
+			}
+		})
+	}
+}
