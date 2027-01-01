@@ -121,8 +121,11 @@ func (c Cell) Vertex(k int) Point {
 
 // VertexRaw returns the unnormalized k-th vertex of the cell (k = 0,1,2,3) in CCW order
 // (lower left, lower right, upper right, upper left in the UV plane).
+//
+// For convenience, the argument is reduced modulo 4 to the range [0..3].
 func (c Cell) VertexRaw(k int) Point {
-	return Point{faceUVToXYZ(int(c.face), c.uv.Vertices()[k].X, c.uv.Vertices()[k].Y)}
+	v := c.uv.Vertices()[k&3]
+	return Point{faceUVToXYZ(int(c.face), v.X, v.Y)}
 }
 
 // Edge returns the normalized inward-facing normal of the great circle passing through
@@ -144,8 +147,10 @@ func (c Cell) Edge(k int) Point {
 // Cell edge normals returned by EdgeRaw, however, are computed exactly and
 // can be used with exact predicates to determine spatial relationships to the
 // cell exactly.
+//
+// For convenience, the argument is reduced modulo 4 to the range [0..3].
 func (c Cell) EdgeRaw(k int) Point {
-	switch k {
+	switch k & 3 {
 	case 0:
 		return Point{vNorm(int(c.face), c.uv.Y.Lo)} // Bottom
 	case 1:
@@ -170,7 +175,7 @@ func (c Cell) BoundUV() r2.Rect {
 //
 // For convenience, the argument is reduced modulo 4 to the range [0..3].
 func (c Cell) UVCoordOfEdge(k int) float64 {
-	k %= 4
+	k &= 3
 	if k%2 == 0 {
 		return c.BoundUV().Vertices()[k].Y
 	}
@@ -361,6 +366,9 @@ var (
 
 // RectBound returns the bounding rectangle of this cell.
 func (c Cell) RectBound() Rect {
+	if !c.id.IsValid() {
+		return EmptyRect()
+	}
 	if c.level > 0 {
 		// Except for cells at level 0, the latitude and longitude extremes are
 		// attained at the vertices.  Furthermore, the latitude range is

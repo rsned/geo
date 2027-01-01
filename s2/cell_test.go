@@ -904,6 +904,37 @@ func TestCellDecodeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCellIndexModulo4(t *testing.T) {
+	c := CellFromCellID(CellIDFromFacePosLevel(1, 0x1234, 10))
+	for _, k := range []int{-5, -1, 4, 5} {
+		if got, want := c.VertexRaw(k), c.VertexRaw(k&3); got != want {
+			t.Errorf("%v.VertexRaw(%d) = %v, want %v", c, k, got, want)
+		}
+		if got, want := c.EdgeRaw(k), c.EdgeRaw(k&3); got != want {
+			t.Errorf("%v.EdgeRaw(%d) = %v, want %v", c, k, got, want)
+		}
+		if got, want := c.UVCoordOfEdge(k), c.UVCoordOfEdge(k&3); got != want {
+			t.Errorf("%v.UVCoordOfEdge(%d) = %v, want %v", c, k, got, want)
+		}
+	}
+}
+
+func TestCellInvalidRectBound(t *testing.T) {
+	tests := []struct {
+		name string
+		cell Cell
+	}{
+		{name: "zero_value", cell: Cell{}},
+		{name: "zero_cell_id", cell: CellFromCellID(0)},
+		{name: "invalid_face_token", cell: CellFromCellID(CellIDFromToken("c004"))},
+	}
+	for _, tc := range tests {
+		if got := tc.cell.RectBound(); !got.IsEmpty() {
+			t.Errorf("%s: (%v).RectBound() = %v, want EmptyRect()", tc.name, tc.cell, got)
+		}
+	}
+}
+
 // TODO(rsned): Differences from C++.
 // CellVsLoopRectBound
 // RectBoundIsLargeEnough
