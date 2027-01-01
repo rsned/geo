@@ -17,6 +17,7 @@ package s2
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -24,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/golang/geo/r3"
+	"github.com/golang/geo/s1"
 )
 
 type encodableRegion interface {
@@ -368,5 +370,160 @@ func BenchmarkRectDecode(b *testing.B) {
 		if err := out.Decode(r); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+var (
+	errInjectedWrite = errors.New("injected write error")
+	errInjectedRead  = errors.New("injected read error")
+)
+
+type failingWriter struct {
+	failAfter int
+	written   int
+	failed    bool
+	afterFail int
+}
+
+func (w *failingWriter) Write(p []byte) (int, error) {
+	if w.failed {
+		w.afterFail++
+		return 0, errInjectedWrite
+	}
+	if w.written+len(p) > w.failAfter {
+		w.failed = true
+		return 0, errInjectedWrite
+	}
+	w.written += len(p)
+	return len(p), nil
+}
+
+type failingByteReader struct {
+	data      []byte
+	pos       int
+	failAfter int
+	failed    bool
+	afterFail int
+}
+
+func (r *failingByteReader) Read(p []byte) (int, error) {
+	if r.failed {
+		r.afterFail++
+		return 0, errInjectedRead
+	}
+	if r.pos >= r.failAfter {
+		r.failed = true
+		return 0, errInjectedRead
+	}
+	avail := min(len(p), r.failAfter-r.pos, len(r.data)-r.pos)
+	if avail == 0 {
+		return 0, io.EOF
+	}
+	copy(p[:avail], r.data[r.pos:r.pos+avail])
+	r.pos += avail
+	if avail < len(p) && r.pos >= r.failAfter {
+		r.failed = true
+		return avail, errInjectedRead
+	}
+	return avail, nil
+}
+
+func (r *failingByteReader) ReadByte() (byte, error) {
+	if r.failed {
+		r.afterFail++
+		return 0, errInjectedRead
+	}
+	if r.pos >= r.failAfter {
+		r.failed = true
+		return 0, errInjectedRead
+	}
+	if r.pos >= len(r.data) {
+		return 0, io.EOF
+	}
+	b := r.data[r.pos]
+	r.pos++
+	return b, nil
+}
+
+func TestEncodeDecodeIOErrors(t *testing.T) {
+	pt := parsePoint("10:20")
+	c := CapFromCenterAngle(pt, s1.Angle(5)*s1.Degree)
+	rect := RectFromCenterSize(LatLngFromDegrees(10, 20), LatLngFromDegrees(4, 6))
+	cid := CellIDFromString("1/0123")
+	cell := CellFromCellID(cid)
+	cu := CellUnion{cid, CellIDFromString("2/1230")}
+	pl := makePolyline("0:0, 0:5, 5:5")
+	loop := RegularLoop(pt, s1.Angle(5)*s1.Degree, 16)
+	poly := makePolygon("0:0, 0:10, 10:10, 10:0; 2:2, 2:8, 8:8, 8:2", true)
+	fullPoly := FullPolygon()
+
+	tests := []struct {
+		name      string
+		enc       encodableRegion
+		newTarget func() decodableRegion
+	}{
+		{"point", &pt, func() decodableRegion { return new(Point) }},
+		{"cap", &c, func() decodableRegion { return new(Cap) }},
+		{"rect", &rect, func() decodableRegion { return new(Rect) }},
+		{"cell_id", &cid, func() decodableRegion { return new(CellID) }},
+		{"cell", &cell, func() decodableRegion { return new(Cell) }},
+		{"cell_union", &cu, func() decodableRegion { return new(CellUnion) }},
+		{"polyline", pl, func() decodableRegion { return new(Polyline) }},
+		{"loop", loop, func() decodableRegion { return new(Loop) }},
+		{"polygon", poly, func() decodableRegion { return new(Polygon) }},
+		{"polygon_full", fullPoly, func() decodableRegion { return new(Polygon) }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := tc.enc.Encode(&buf); err != nil {
+				t.Fatalf("Encode(%s) = %v, want nil", tc.name, err)
+			}
+			raw := buf.Bytes()
+			if len(raw) == 0 {
+				t.Fatalf("Encode(%s) wrote 0 bytes, want > 0", tc.name)
+			}
+
+			// Failing writer at start and mid-stream must propagate the error and
+			// stop writing once the sticky error is recorded.
+			cutPoints := []int{0}
+			if len(raw) > 1 {
+				cutPoints = append(cutPoints, len(raw)/2, len(raw)-1)
+			}
+			for _, cut := range cutPoints {
+				fw := &failingWriter{failAfter: cut}
+				err := tc.enc.Encode(fw)
+				if !errors.Is(err, errInjectedWrite) {
+					t.Errorf("Encode(%s, failAfter=%d) = %v, want %v", tc.name, cut, err, errInjectedWrite)
+				}
+				if fw.afterFail != 0 {
+					t.Errorf("Encode(%s, failAfter=%d) called Write %d times after error, want 0", tc.name, cut, fw.afterFail)
+				}
+			}
+
+			// Truncated reader at start and mid-stream must return an EOF error.
+			for _, cut := range cutPoints {
+				target := tc.newTarget()
+				err := target.Decode(bytes.NewReader(raw[:cut]))
+				if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Errorf("Decode(%s, truncated=%d) = %v, want io.EOF or io.ErrUnexpectedEOF", tc.name, cut, err)
+				}
+			}
+
+			// Failing reader must propagate the injected I/O error and stop reading
+			// once the sticky error is recorded.
+			for _, cut := range cutPoints {
+				fr := &failingByteReader{data: raw, failAfter: cut}
+				target := tc.newTarget()
+				err := target.Decode(fr)
+				if !errors.Is(err, errInjectedRead) {
+					t.Errorf("Decode(%s, failAfter=%d) = %v, want %v", tc.name, cut, err, errInjectedRead)
+				}
+				if fr.afterFail != 0 {
+					t.Errorf("Decode(%s, failAfter=%d) called Read %d times after error, want 0", tc.name, cut, fr.afterFail)
+				}
+			}
+		})
 	}
 }
