@@ -292,3 +292,184 @@ func TestFurthestEdgeQueryPointCloudEdges(t *testing.T) {
 // func TestFurthestEdgeQueryDistanceEqualToLimit(t *testing.T) {}
 // func TestFurthestEdgeQueryTrueDistanceGreaterThanChordAngleDistance(t *testing.T) { }
 // func TestFurthestEdgeQueryFullLaxPolygonTarget(t *testing.T) {}
+
+func BenchmarkFurthestEdgeQueryFindEdges(b *testing.B) {
+	generators := []struct {
+		name string
+		gen  shapeIndexGeneratorFunc
+	}{
+		{name: "Fractal", gen: fractalLoopShapeIndexGenerator},
+		{name: "Regular", gen: loopShapeIndexGenerator},
+		{name: "PointCloud", gen: pointCloudShapeIndexGenerator},
+	}
+
+	benchmarks := []struct {
+		benchCase string
+		opts      *edgeQueryBenchmarkOptions
+	}{
+		{
+			benchCase: "FurthestToPoint",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypePoint,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToPointInterior",
+			opts: &edgeQueryBenchmarkOptions{
+				includeInteriors:         true,
+				targetType:               queryTypePoint,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestMaxError1Pct",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypePoint,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         0.01,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToEdge",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypeEdge,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     -1.0,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToEdgeInterior",
+			opts: &edgeQueryBenchmarkOptions{
+				includeInteriors:         true,
+				targetType:               queryTypeEdge,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     -1.0,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToCell",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypeCell,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     -1.0,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToCellInterior",
+			opts: &edgeQueryBenchmarkOptions{
+				includeInteriors:         true,
+				targetType:               queryTypeCell,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     -1.0,
+				centerSeparationFraction: -2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToSmallAbuttingIndex",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypeIndex,
+				numTargetEdges:           12,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     0.1,
+				centerSeparationFraction: 1.1,
+			},
+		},
+		{
+			benchCase: "FurthestFromSmallAbuttingIndex",
+			opts: &edgeQueryBenchmarkOptions{
+				fromSmallIndex:           true,
+				targetType:               queryTypeIndex,
+				radiusKm:                 100,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     10.0,
+				centerSeparationFraction: 11.0,
+			},
+		},
+		{
+			benchCase: "FurthestToSameSizeAbuttingIndex",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypeIndex,
+				numTargetEdges:           -1,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     1.0,
+				centerSeparationFraction: 2.0,
+			},
+		},
+		{
+			benchCase: "FurthestToSameSizeDistantIndex",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:               queryTypeIndex,
+				numTargetEdges:           -1,
+				radiusKm:                 1000,
+				maxDistanceFraction:      -1,
+				maxErrorFraction:         -1,
+				targetRadiusFraction:     1.0,
+				centerSeparationFraction: 10.0,
+			},
+		},
+		{
+			benchCase: "IsDistanceGreaterSameSizeDistantIndexFalse",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:                queryTypeIndex,
+				numTargetEdges:            -1,
+				radiusKm:                  1000,
+				maxDistanceFraction:       -1,
+				maxErrorFraction:          -1,
+				distanceThresholdFraction: 15.0,
+				targetRadiusFraction:      1.0,
+				centerSeparationFraction:  10.0,
+			},
+		},
+		{
+			benchCase: "IsDistanceGreaterSameSizeDistantIndexTrue",
+			opts: &edgeQueryBenchmarkOptions{
+				targetType:                queryTypeIndex,
+				numTargetEdges:            -1,
+				radiusKm:                  1000,
+				maxDistanceFraction:       -1,
+				maxErrorFraction:          -1,
+				distanceThresholdFraction: 5.0,
+				targetRadiusFraction:      1.0,
+				centerSeparationFraction:  10.0,
+			},
+		},
+	}
+
+	for _, bench := range benchmarks {
+		b.Run("case="+bench.benchCase, func(b *testing.B) {
+			for _, g := range generators {
+				b.Run("gen="+g.name, func(b *testing.B) {
+					opts := *bench.opts
+					opts.indexGenerator = g.gen
+					opts.edgeCounts = defaultTargetBenchmarkEdgeCounts
+					benchmarkEdgeQueryFindFurthest(b, opts)
+				})
+			}
+		})
+	}
+}
