@@ -733,26 +733,35 @@ func (p *Polygon) NumEdges() int {
 	return p.numEdges
 }
 
-// Edge returns endpoints for the given edge index.
-func (p *Polygon) Edge(e int) Edge {
-	var i int
-
+// findLoopForEdge returns the loop index and vertex offset within that loop
+// for the given polygon edge index e.
+func (p *Polygon) findLoopForEdge(e int) (int, int) {
 	if len(p.cumulativeEdges) > 0 {
-		for i = range p.cumulativeEdges {
-			if i+1 >= len(p.cumulativeEdges) || e < p.cumulativeEdges[i+1] {
-				e -= p.cumulativeEdges[i]
-				break
+		// Binary search for the last loop i with cumulativeEdges[i] <= e.
+		lo, hi := 0, len(p.cumulativeEdges)
+		for lo+1 < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if p.cumulativeEdges[mid] <= e {
+				lo = mid
+			} else {
+				hi = mid
 			}
 		}
-	} else {
-		// When the number of loops is small, use linear search. Most often
-		// there is exactly one loop and the code below executes zero times.
-		for i = 0; e >= len(p.Loop(i).vertices); i++ {
-			e -= len(p.Loop(i).vertices)
-		}
+		return lo, e - p.cumulativeEdges[lo]
 	}
+	// When the number of loops is small, use linear search. Most often
+	// there is exactly one loop and the code below executes zero times.
+	var i int
+	for i = 0; e >= len(p.Loop(i).vertices); i++ {
+		e -= len(p.Loop(i).vertices)
+	}
+	return i, e
+}
 
-	return Edge{p.Loop(i).OrientedVertex(e), p.Loop(i).OrientedVertex(e + 1)}
+// Edge returns endpoints for the given edge index.
+func (p *Polygon) Edge(e int) Edge {
+	i, offset := p.findLoopForEdge(e)
+	return Edge{p.Loop(i).OrientedVertex(offset), p.Loop(i).OrientedVertex(offset + 1)}
 }
 
 // ReferencePoint returns the reference point for this polygon.
@@ -795,24 +804,8 @@ func (p *Polygon) ChainEdge(i, j int) Edge {
 // ChainPosition returns a pair (i, j) such that edgeID is the j-th edge
 // of the i-th edge Chain.
 func (p *Polygon) ChainPosition(edgeID int) ChainPosition {
-	var i int
-
-	if len(p.cumulativeEdges) > 0 {
-		for i = range p.cumulativeEdges {
-			if i+1 >= len(p.cumulativeEdges) || edgeID < p.cumulativeEdges[i+1] {
-				edgeID -= p.cumulativeEdges[i]
-				break
-			}
-		}
-	} else {
-		// When the number of loops is small, use linear search. Most often
-		// there is exactly one loop and the code below executes zero times.
-		for i = 0; edgeID >= len(p.Loop(i).vertices); i++ {
-			edgeID -= len(p.Loop(i).vertices)
-		}
-	}
-	// TODO(roberts): unify this and Edge since they are mostly identical.
-	return ChainPosition{i, edgeID}
+	i, offset := p.findLoopForEdge(edgeID)
+	return ChainPosition{i, offset}
 }
 
 // Dimension returns the dimension of the geometry represented by this Polygon.

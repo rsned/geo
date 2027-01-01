@@ -1531,6 +1531,94 @@ func TestPolygonDecodeAboveInitialCap(t *testing.T) {
 	}
 }
 
+func TestPolygonFindLoopForEdge(t *testing.T) {
+	center := PointFromCoords(1, 0, 0)
+
+	// Build a valid 32-loop concentric polygon with varying loop sizes via
+	// PolygonFromLoops so cumulativeEdges is populated through the public API.
+	validLoops := make([]*Loop, 0, 32)
+	for i := range 32 {
+		nVerts := 3 + (i % 7)
+		r := s1.Angle(float64(i+1)) * 0.001
+		validLoops = append(validLoops, RegularLoop(center, r, nVerts))
+	}
+	validPoly := PolygonFromLoops(validLoops)
+
+	// Build a synthetic polygon containing genuine 0-vertex loops (&Loop{}) at
+	// the start, middle (including consecutive runs), and end so cumulativeEdges
+	// contains duplicate consecutive offsets.
+	zeroRunLoops := make([]*Loop, 0, 24)
+	for i := range 24 {
+		switch i {
+		case 0, 1, 9, 10, 11, 22, 23:
+			zeroRunLoops = append(zeroRunLoops, &Loop{})
+		default:
+			nVerts := 3 + (i % 6)
+			r := s1.Angle(float64(i+1)) * 0.001
+			zeroRunLoops = append(zeroRunLoops, RegularLoop(center, r, nVerts))
+		}
+	}
+	zeroRunPoly := &Polygon{loops: zeroRunLoops}
+	zeroRunPoly.initEdgesAndIndex()
+
+	tests := []struct {
+		name               string
+		poly               *Polygon
+		wantCumulativeLen  int
+		wantDuplicateRunAt []int
+	}{
+		{
+			name:              "small_polygon_linear_fallback",
+			poly:              concentricLoopsPolygon(center, 8, 5),
+			wantCumulativeLen: 0,
+		},
+		{
+			name:              "valid_multi_loop_polygon",
+			poly:              validPoly,
+			wantCumulativeLen: len(validLoops),
+		},
+		{
+			name:               "zero_vertex_duplicate_cumulative_edges",
+			poly:               zeroRunPoly,
+			wantCumulativeLen:  len(zeroRunLoops),
+			wantDuplicateRunAt: []int{0, 1, 9, 10, 11, 22},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := len(tc.poly.cumulativeEdges); got != tc.wantCumulativeLen {
+				t.Fatalf("len(poly.cumulativeEdges) = %d, want %d", got, tc.wantCumulativeLen)
+			}
+			for _, idx := range tc.wantDuplicateRunAt {
+				if tc.poly.cumulativeEdges[idx] != tc.poly.cumulativeEdges[idx+1] {
+					t.Fatalf("poly.cumulativeEdges[%d:%d] = [%d, %d], want equal duplicate entries",
+						idx, idx+2, tc.poly.cumulativeEdges[idx], tc.poly.cumulativeEdges[idx+1])
+				}
+			}
+
+			edgeID := 0
+			for li := range tc.poly.NumLoops() {
+				l := tc.poly.Loop(li)
+				for vi := range len(l.vertices) {
+					wantPos := ChainPosition{ChainID: li, Offset: vi}
+					if gotPos := tc.poly.ChainPosition(edgeID); gotPos != wantPos {
+						t.Fatalf("poly.ChainPosition(%d) = %+v, want %+v", edgeID, gotPos, wantPos)
+					}
+					wantEdge := Edge{l.OrientedVertex(vi), l.OrientedVertex(vi + 1)}
+					if gotEdge := tc.poly.Edge(edgeID); gotEdge != wantEdge {
+						t.Fatalf("poly.Edge(%d) = %v, want %v", edgeID, gotEdge, wantEdge)
+					}
+					edgeID++
+				}
+			}
+			if edgeID != tc.poly.NumEdges() {
+				t.Errorf("checked edges = %d, want poly.NumEdges() = %d", edgeID, tc.poly.NumEdges())
+			}
+		})
+	}
+}
+
 // go test -fuzz=FuzzDecodePolygon github.com/golang/geo/s2
 func FuzzDecodePolygon(f *testing.F) {
 	for _, p := range []*Polygon{near0Polygon, near01Polygon, near30Polygon, near23Polygon, far01Polygon, far21Polygon, south0abPolygon} {
