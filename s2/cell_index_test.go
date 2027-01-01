@@ -338,6 +338,123 @@ func TestCellIndexRandomCellUnions(t *testing.T) {
 	cellIndexQuadraticValidate(t, "Random Cell Unions", index, nil)
 }
 
+func TestCellIndexRangeIteratorAdvance(t *testing.T) {
+	c1 := CellIDFromString("1/0")
+	c2 := CellIDFromString("3/0")
+	index := &CellIndex{}
+	index.Add(c1, 1)
+	index.Add(c2, 2)
+	index.Build()
+
+	t.Run("non_empty", func(t *testing.T) {
+		it := NewCellIndexNonEmptyRangeIterator(index)
+		it.Begin()
+		startBefore := it.StartID()
+		if got, want := startBefore, c1.RangeMin(); got != want {
+			t.Fatalf("Begin().StartID() = %v, want %v", got, want)
+		}
+		if got := it.Advance(-1); got {
+			t.Errorf("Advance(-1) = %t, want false", got)
+		}
+		if got := it.StartID(); got != startBefore {
+			t.Errorf("StartID() after Advance(-1) = %v, want %v", got, startBefore)
+		}
+		if got := it.Advance(1); !got {
+			t.Fatalf("Advance(1) = %t, want true", got)
+		}
+		if it.IsEmpty() {
+			t.Errorf("IsEmpty() after Advance(1) = true, want false")
+		}
+		if got, want := it.StartID(), c2.RangeMin(); got != want {
+			t.Errorf("StartID() after Advance(1) = %v, want %v", got, want)
+		}
+		if got := it.Advance(0); !got {
+			t.Errorf("Advance(0) = %t, want true", got)
+		}
+		posBefore := it.StartID()
+		if got := it.Advance(5); got {
+			t.Errorf("Advance(5) = %t, want false", got)
+		}
+		if got := it.StartID(); got != posBefore {
+			t.Errorf("StartID() after failed Advance(5) = %v, want %v", got, posBefore)
+		}
+		it.Finish()
+		if got := it.Advance(0); got {
+			t.Errorf("Advance(0) on Done() = %t, want false", got)
+		}
+		if got := it.Advance(1); got {
+			t.Errorf("Advance(1) on Done() = %t, want false", got)
+		}
+	})
+
+	t.Run("all_ranges", func(t *testing.T) {
+		it := NewCellIndexRangeIterator(index)
+		it.Begin()
+		startBefore := it.StartID()
+		if got := it.Advance(-1); got {
+			t.Errorf("Advance(-1) = %t, want false", got)
+		}
+		if got := it.StartID(); got != startBefore {
+			t.Errorf("StartID() after Advance(-1) = %v, want %v", got, startBefore)
+		}
+		if got := it.Advance(0); !got {
+			t.Errorf("Advance(0) = %t, want true", got)
+		}
+		if got := it.Advance(1); !got {
+			t.Fatalf("Advance(1) = %t, want true", got)
+		}
+		if got, want := it.StartID(), c1.RangeMin(); got != want {
+			t.Errorf("StartID() after Advance(1) = %v, want %v", got, want)
+		}
+		posBefore := it.StartID()
+		if got := it.Advance(100); got {
+			t.Errorf("Advance(100) = %t, want false", got)
+		}
+		if got := it.StartID(); got != posBefore {
+			t.Errorf("StartID() after failed Advance(100) = %v, want %v", got, posBefore)
+		}
+		it.Finish()
+		if got := it.Advance(0); got {
+			t.Errorf("Advance(0) on Done() = %t, want false", got)
+		}
+		if got := it.Advance(1); got {
+			t.Errorf("Advance(1) on Done() = %t, want false", got)
+		}
+	})
+
+	t.Run("empty_built_index", func(t *testing.T) {
+		emptyIdx := &CellIndex{}
+		emptyIdx.Build()
+
+		nonEmptyIt := NewCellIndexNonEmptyRangeIterator(emptyIdx)
+		nonEmptyIt.Begin()
+		if !nonEmptyIt.Done() {
+			t.Fatalf("nonEmptyIt.Done() on empty index = false, want true")
+		}
+		for _, n := range []int{-1, 0, 1} {
+			if got := nonEmptyIt.Advance(n); got {
+				t.Errorf("nonEmptyIt.Advance(%d) on empty index = %t, want false", n, got)
+			}
+		}
+
+		allIt := NewCellIndexRangeIterator(emptyIdx)
+		allIt.Begin()
+		startBefore := allIt.StartID()
+		if got := allIt.Advance(0); !got {
+			t.Errorf("allIt.Advance(0) on empty index = %t, want true", got)
+		}
+		if got := allIt.Advance(-1); got {
+			t.Errorf("allIt.Advance(-1) on empty index = %t, want false", got)
+		}
+		if got := allIt.Advance(1); got {
+			t.Errorf("allIt.Advance(1) on empty index = %t, want false", got)
+		}
+		if got := allIt.StartID(); got != startBefore {
+			t.Errorf("allIt.StartID() after failed Advance = %v, want %v", got, startBefore)
+		}
+	})
+}
+
 // TODO(roberts): Differences from C++
 //
 // Add remainder of TestCellIndexContentsIteratorSuppressesDuplicates

@@ -167,11 +167,25 @@ func (c *CellIndexRangeIterator) Next() {
 // Advance reports if advancing would leave it positioned on a valid range. If
 // the value would not be valid, the positioning is not changed.
 func (c *CellIndexRangeIterator) Advance(n int) bool {
-	// Note that the last element of rangeNodes is a sentinel value.
-	if n >= len(c.rangeNodes)-1-c.pos {
+	if n < 0 || c.Done() {
 		return false
 	}
-	c.pos += n
+	if !c.nonEmpty {
+		// Note that the last element of rangeNodes is a sentinel value.
+		if n >= len(c.rangeNodes)-1-c.pos {
+			return false
+		}
+		c.pos += n
+		return true
+	}
+	savedPos := c.pos
+	for range n {
+		c.Next()
+		if c.Done() {
+			c.pos = savedPos
+			return false
+		}
+	}
 	return true
 }
 
