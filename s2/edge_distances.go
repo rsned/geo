@@ -94,13 +94,18 @@ func UpdateMinInteriorDistance(x, a, b Point, minDist s1.ChordAngle) (s1.ChordAn
 //
 // This requires that all points are unit length.
 func Project(x, a, b Point) Point {
-	aXb := a.PointCross(b)
+	if x == a || x == b {
+		return x
+	}
 	// Find the closest point to X along the great circle through AB.
-	p := x.Sub(aXb.Mul(x.Dot(aXb.Vector) / aXb.Norm2()))
+	// Using n = a.PointCross(b).Normalize() and n.PointCross(x).Cross(n)
+	// avoids underflow on short edges and cancellation when x is near +/-n.
+	n := Point{a.PointCross(b).Normalize()}
+	p := Point{n.PointCross(x).Cross(n.Vector).Normalize()}
 
 	// If this point is on the edge AB, then it's the closest point.
-	if Sign(aXb, a, Point{p}) && Sign(Point{p}, b, aXb) {
-		return Point{p.Normalize()}
+	if RobustSign(p, n, a) == CounterClockwise && RobustSign(p, n, b) == Clockwise {
+		return p
 	}
 
 	// Otherwise, the closest point is either A or B.
@@ -335,7 +340,7 @@ func updateEdgePairMinDistance(a0, a1, b0, b1 Point, minDist s1.ChordAngle) (s1.
 	if minDist == 0 {
 		return 0, false
 	}
-	if CrossingSign(a0, a1, b0, b1) == Cross {
+	if CrossingSign(a0, a1, b0, b1) != DoNotCross {
 		return 0, true
 	}
 
@@ -358,7 +363,7 @@ func updateEdgePairMaxDistance(a0, a1, b0, b1 Point, maxDist s1.ChordAngle) (s1.
 	if maxDist == s1.StraightChordAngle {
 		return s1.StraightChordAngle, false
 	}
-	if CrossingSign(a0, a1, Point{b0.Mul(-1)}, Point{b1.Mul(-1)}) == Cross {
+	if CrossingSign(a0, a1, Point{b0.Mul(-1)}, Point{b1.Mul(-1)}) != DoNotCross {
 		return s1.StraightChordAngle, true
 	}
 

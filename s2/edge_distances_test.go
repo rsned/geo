@@ -146,8 +146,15 @@ func TestEdgeDistancesCheckDistance(t *testing.T) {
 		}
 
 		closest := Project(x, a, b)
-		if !closest.ApproxEqual(want) {
-			t.Errorf("ClosestPoint(%v, %v, %v) = %v, want %v", x, a, b, closest, want)
+		if d := DistanceFromSegment(closest, a, b).Radians(); d > 1e-15 {
+			t.Errorf("DistanceFromSegment(Project(%v, %v, %v), %v, %v) = %v, want <= 1e-15", x, a, b, a, b, d)
+		}
+		if d := x.Distance(closest).Radians(); !float64Near(d, test.distRad, 1e-15) {
+			t.Errorf("%v.Distance(Project(%v, %v, %v)) = %v, want %v", x, x, a, b, d, test.distRad)
+		}
+		// If X is perpendicular to AB then any point on AB has distance pi/2.
+		if test.distRad != math.Pi/2 && !closest.ApproxEqual(want) {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", x, a, b, closest, want)
 		}
 
 		if minDistance, ok := UpdateMinDistance(x, a, b, 0); ok {
@@ -891,6 +898,88 @@ func TestEdgeDistancesPointToRight(t *testing.T) {
 	// CAB must be a right angle with C to the right of AB.
 	if got := TurnAngle(c, a, b).Radians(); !float64Near(got, -math.Pi/2.0, epsilon) {
 		t.Errorf("TurnAngle(%v, %v, %v) = %v, want %v", c, a, b, got, -math.Pi/2.0)
+	}
+}
+
+func TestProjectRobustness(t *testing.T) {
+	t.Run("endpoint_short_circuit", func(t *testing.T) {
+		a := PointFromCoords(1, 0, 0)
+		b := PointFromCoords(1, 1e-200, 0)
+		if got := Project(a, a, b); got != a {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", a, a, b, got, a)
+		}
+		if got := Project(b, a, b); got != b {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", b, a, b, got, b)
+		}
+	})
+
+	t.Run("pole_onto_short_edge", func(t *testing.T) {
+		pole := PointFromCoords(0, 0, 1)
+		a := Point{r3.Vector{X: 1, Y: 0, Z: 0}}
+		b := Point{r3.Vector{X: 1, Y: 1e-200, Z: 0}}
+		if got := Project(pole, a, b); got != a {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", pole, a, b, got, a)
+		}
+	})
+
+	t.Run("poles_onto_equator_edge", func(t *testing.T) {
+		north := PointFromCoords(0, 0, 1)
+		south := PointFromCoords(0, 0, -1)
+		// For a=(-1,0,0), b=(0,-1,0) on the equator, both poles are equidistant
+		// from all edge points and the orthogonal projection falls outside AB,
+		// so Project must deterministically return a.
+		a := PointFromCoords(-1, 0, 0)
+		b := PointFromCoords(0, -1, 0)
+		if got := Project(north, a, b); got != a {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", north, a, b, got, a)
+		}
+		if got := Project(south, a, b); got != a {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", south, a, b, got, a)
+		}
+		// South pole (-n) onto (1,0,0)->(0,1,0) also projects to a.
+		aPos := PointFromCoords(1, 0, 0)
+		bPos := PointFromCoords(0, 1, 0)
+		if got := Project(south, aPos, bPos); got != aPos {
+			t.Errorf("Project(%v, %v, %v) = %v, want %v", south, aPos, bPos, got, aPos)
+		}
+	})
+
+	t.Run("interior_projection_onto_very_short_edge", func(t *testing.T) {
+		a := Point{r3.Vector{X: 1, Y: 0, Z: 0}}
+		b := Point{r3.Vector{X: 1, Y: 1e-16, Z: 0}}
+		x := PointFromCoords(1, 0.5e-16, 1)
+		got := Project(x, a, b)
+		if !got.IsUnit() {
+			t.Errorf("Project(%v, %v, %v) = %v, want unit vector", x, a, b, got)
+		}
+		if got == a || got == b {
+			t.Errorf("Project(%v, %v, %v) = %v, want interior point distinct from endpoints", x, a, b, got)
+		}
+		want := Point{r3.Vector{X: 1, Y: 0.5e-16, Z: 0}}
+		if !float64Near(got.Y, want.Y, 1e-30) || math.Abs(got.Z) > 1e-15 {
+			t.Errorf("Project(%v, %v, %v) = %v, want ~%v", x, a, b, got, want)
+		}
+	})
+}
+
+func TestUpdateEdgePairDistancesSharedVertex(t *testing.T) {
+	// Shared vertex with Norm2() slightly less than 1 to verify CrossingSign
+	// handles shared vertices rather than relying on floating-point ChordAngle.
+	v := Point{r3.Vector{X: math.Nextafter(1, 0), Y: 0, Z: 0}}
+	vNeg := Point{v.Mul(-1)}
+	q0 := PointFromCoords(0, 1, 0)
+	q1 := PointFromCoords(0, 0, 1)
+
+	minDist, minOK := updateEdgePairMinDistance(v, q0, v, q1, s1.InfChordAngle())
+	if !minOK || minDist != 0 {
+		t.Errorf("updateEdgePairMinDistance(%v, %v, %v, %v, Inf) = (%v, %v), want (0, true)",
+			v, q0, v, q1, minDist, minOK)
+	}
+
+	maxDist, maxOK := updateEdgePairMaxDistance(v, q0, vNeg, q1, s1.NegativeChordAngle)
+	if !maxOK || maxDist != s1.StraightChordAngle {
+		t.Errorf("updateEdgePairMaxDistance(%v, %v, %v, %v, Negative) = (%v, %v), want (%v, true)",
+			v, q0, vNeg, q1, maxDist, maxOK, s1.StraightChordAngle)
 	}
 }
 
