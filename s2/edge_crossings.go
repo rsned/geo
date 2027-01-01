@@ -261,7 +261,7 @@ func projection(x, aNorm r3.Vector, aNormLen float64, a0, a1 Point) (proj, bound
 	// ||N'-N|| <= ((1 + 2 * sqrt(3))||N|| + 32 * sqrt(3) * unitRoundoff64) * tErr
 	// |(A.B)'-(A.B)| <= (1.5 * (A.B) + 1.5 * ||A|| * ||B||) * tErr
 	// ||(X-Y)'-(X-Y)|| <= ||X-Y|| * tErr
-	tErr := roundingEpsilon(x.X)
+	const tErr = unitRoundoff64
 	bound = (((3.5+2*math.Sqrt(3))*aNormLen+32*math.Sqrt(3)*unitRoundoff64)*dist + 1.5*math.Abs(proj)) * tErr
 	return proj, bound
 }
@@ -336,7 +336,7 @@ func intersectionStableSorted(a0, a1, b0, b1 Point) (Point, bool) {
 	}
 
 	x := b1.Mul(b0Dist).Sub(b0.Mul(b1Dist))
-	tErr := roundingEpsilon(x.X)
+	const tErr = unitRoundoff64
 	err := bLen*math.Abs(b0Dist*b1Error-b1Dist*b0Error)/
 		(distSum-errorSum) + 2*distSum*tErr
 
