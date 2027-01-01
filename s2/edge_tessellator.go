@@ -15,6 +15,8 @@
 package s2
 
 import (
+	"math"
+
 	"github.com/golang/geo/r2"
 	"github.com/golang/geo/s1"
 )
@@ -194,11 +196,15 @@ type EdgeTessellator struct {
 
 // NewEdgeTessellator creates a new edge tessellator for the given projection and tolerance.
 func NewEdgeTessellator(p Projection, tolerance s1.Angle) *EdgeTessellator {
+	// Use !(tolerance >= ...) so NaN tolerances are also clamped.
+	if !(tolerance >= minTessellationTolerance) {
+		tolerance = minTessellationTolerance
+	}
 	return &EdgeTessellator{
 		projection: p,
 		// Rather than scaling the error estimate as described above, instead we
 		// scale the tolerance. See the algorithm description at the top of this file.
-		scaledTolerance: s1.ChordAngleFromAngle(tessellationScaleFactor * max(tolerance, minTessellationTolerance)),
+		scaledTolerance: s1.ChordAngleFromAngle(tessellationScaleFactor * tolerance),
 	}
 }
 
@@ -213,7 +219,7 @@ func NewEdgeTessellator(p Projection, tolerance s1.Angle) *EdgeTessellator {
 func (e *EdgeTessellator) AppendProjected(a, b Point, vertices []r2.Point) []r2.Point {
 	pa := e.projection.Project(a)
 	if len(vertices) == 0 {
-		vertices = []r2.Point{pa}
+		vertices = append(vertices, pa)
 	} else {
 		pa = e.projection.WrapDestination(vertices[len(vertices)-1], pa)
 	}
@@ -228,14 +234,56 @@ func (e *EdgeTessellator) AppendProjected(a, b Point, vertices []r2.Point) []r2.
 // The maximum recursion depth is (math.Pi / minTessellationTolerance) < 45
 func (e *EdgeTessellator) appendProjected(pa r2.Point, a Point, pbIn r2.Point, b Point, vertices []r2.Point) []r2.Point {
 	pb := e.projection.WrapDestination(pa, pbIn)
-	if e.estimateMaxError(pa, a, pb, b) <= e.scaledTolerance {
+	if hasNaNR2(pa) || hasNaNR2(pb) || !(e.estimateMaxError(pa, a, pb, b) > e.scaledTolerance) {
 		return append(vertices, pb)
 	}
 
-	mid := Point{a.Add(b.Vector).Normalize()}
+	// Near antipodes (a ~= -b), (a+b) suffers cancellation and can underflow to
+	// zero. Fall back to Interpolate when ||a+b||^2 < minSumNorm2.
+	const minSumNorm2 = 1e-6
+	sum := a.Add(b.Vector)
+	var mid Point
+	if !(sum.Norm2() >= minSumNorm2) {
+		mid = Interpolate(0.5, a, b)
+	} else {
+		mid = Point{sum.Normalize()}
+	}
+	if !isFiniteVec(mid) || mid == a || mid == b {
+		return append(vertices, pb)
+	}
 	pmid := e.projection.WrapDestination(pa, e.projection.Project(mid))
+	if hasNaNR2(pmid) || pmid == pa || pmid == pb {
+		return append(vertices, pb)
+	}
 	vertices = e.appendProjected(pa, a, pmid, mid, vertices)
 	return e.appendProjected(pmid, mid, pb, b, vertices)
+}
+
+func isFiniteR2(p r2.Point) bool {
+	return !math.IsNaN(p.X) && !math.IsInf(p.X, 0) && !math.IsNaN(p.Y) && !math.IsInf(p.Y, 0)
+}
+
+func hasNaNR2(p r2.Point) bool {
+	return math.IsNaN(p.X) || math.IsNaN(p.Y)
+}
+
+func isFiniteVec(p Point) bool {
+	return !math.IsNaN(p.X) && !math.IsInf(p.X, 0) &&
+		!math.IsNaN(p.Y) && !math.IsInf(p.Y, 0) &&
+		!math.IsNaN(p.Z) && !math.IsInf(p.Z, 0)
+}
+
+// reduceWrapped reduces out-of-range wrapped coordinates into [-0.5*wrap, 0.5*wrap]
+// so large coordinates do not overflow WrapDestination or lose ULP precision.
+func reduceWrapped(p, wrap r2.Point) r2.Point {
+	x, y := p.X, p.Y
+	if wrap.X > 0 && math.Abs(x) > 0.5*wrap.X {
+		x = math.Remainder(x, wrap.X)
+	}
+	if wrap.Y > 0 && math.Abs(y) > 0.5*wrap.Y {
+		y = math.Remainder(y, wrap.Y)
+	}
+	return r2.Point{X: x, Y: y}
 }
 
 // AppendUnprojected converts the planar edge AB in the given projection to a chain of
@@ -246,11 +294,20 @@ func (e *EdgeTessellator) appendProjected(pa r2.Point, a Point, pbIn r2.Point, b
 // (e.g. across the 180 degree meridian) then the first and last vertices may not
 // be exactly the same.
 func (e *EdgeTessellator) AppendUnprojected(pa, pb r2.Point, vertices []Point) []Point {
+	if !isFiniteR2(pa) || !isFiniteR2(pb) {
+		if len(vertices) == 0 {
+			vertices = append(vertices, e.projection.Unproject(pa))
+		}
+		return append(vertices, e.projection.Unproject(pb))
+	}
+	wrap := e.projection.WrapDistance()
+	pa = reduceWrapped(pa, wrap)
+	pb = reduceWrapped(pb, wrap)
 	a := e.projection.Unproject(pa)
 	b := e.projection.Unproject(pb)
 
 	if len(vertices) == 0 {
-		vertices = []Point{a}
+		vertices = append(vertices, a)
 	}
 
 	// Note that coordinate wrapping can create a small amount of error. For
@@ -258,22 +315,37 @@ func (e *EdgeTessellator) AppendUnprojected(pa, pb r2.Point, vertices []Point) [
 	// transformed into "0:-175, 0:-181" while the second is transformed into
 	// "0:179, 0:183". The two coordinate pairs for the middle vertex
 	// ("0:-181" and "0:179") may not yield exactly the same Point.
-	return e.appendUnprojected(pa, a, pb, b, vertices)
-}
-
-// appendUnprojected interpolates a projected edge and appends the corresponding
-// points on the sphere.
-func (e *EdgeTessellator) appendUnprojected(pa r2.Point, a Point, pbIn r2.Point, b Point, vertices []Point) []Point {
-	pb := e.projection.WrapDestination(pa, pbIn)
-	if e.estimateMaxError(pa, a, pb, b) <= e.scaledTolerance {
-		return append(vertices, b)
+	type segment struct {
+		pa r2.Point
+		a  Point
+		pb r2.Point
+		b  Point
 	}
-
-	pmid := e.projection.Interpolate(0.5, pa, pb)
-	mid := e.projection.Unproject(pmid)
-
-	vertices = e.appendUnprojected(pa, a, pmid, mid, vertices)
-	return e.appendUnprojected(pmid, mid, pb, b, vertices)
+	cur := segment{pa: pa, a: a, pb: pb, b: b}
+	var pending []segment
+	for {
+		cur.pb = e.projection.WrapDestination(cur.pa, cur.pb)
+		if isFiniteR2(cur.pb) && e.estimateMaxError(cur.pa, cur.a, cur.pb, cur.b) > e.scaledTolerance {
+			pmid := e.projection.Interpolate(0.5, cur.pa, cur.pb)
+			// Stop subdividing if the midpoint is non-finite or makes no progress
+			// (e.g., adjacent float64 values across a discontinuity).
+			if isFiniteR2(pmid) && pmid != cur.pa && pmid != cur.pb {
+				mid := e.projection.Unproject(pmid)
+				if isFiniteVec(mid) {
+					pending = append(pending, segment{pa: pmid, a: mid, pb: cur.pb, b: cur.b})
+					cur.pb = pmid
+					cur.b = mid
+					continue
+				}
+			}
+		}
+		vertices = append(vertices, cur.b)
+		if len(pending) == 0 {
+			return vertices
+		}
+		cur = pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+	}
 }
 
 func (e *EdgeTessellator) estimateMaxError(pa r2.Point, a Point, pb r2.Point, b Point) s1.ChordAngle {

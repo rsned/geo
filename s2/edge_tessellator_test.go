@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/golang/geo/r2"
+	"github.com/golang/geo/r3"
 	"github.com/golang/geo/s1"
 )
 
@@ -218,6 +219,176 @@ func TestEdgeTessellatorInfiniteRecursionBug(t *testing.T) {
 		PointFromLatLng(LatLngFromDegrees(1, -159)), nil)
 	if got, want := len(vertices), 36; got != want {
 		t.Errorf("len(vertices) = %d, want %d", got, want)
+	}
+}
+
+func TestEdgeTessellatorNaNTolerance(t *testing.T) {
+	// NaN tolerance must clamp to minTessellationTolerance and still tessellate
+	// a curved geodesic without recursing forever.
+	proj := NewPlateCarreeProjection(180)
+	tess := NewEdgeTessellator(proj, s1.Angle(math.NaN()))
+	a := PointFromLatLng(LatLngFromDegrees(45, 0))
+	b := PointFromLatLng(LatLngFromDegrees(45, 1))
+	pts := tess.AppendProjected(a, b, nil)
+	if len(pts) <= 2 {
+		t.Errorf("AppendProjected(%v, %v) with NaN tolerance returned %d points, want > 2", a, b, len(pts))
+	}
+}
+
+func TestEdgeTessellatorNearAntipodal(t *testing.T) {
+	// Antipodal and nearly antipodal points must not underflow (a+b).Normalize()
+	// to (0,0,0) or produce NaN vertices.
+	proj := NewPlateCarreeProjection(180)
+	tess := NewEdgeTessellator(proj, 1e-3*s1.Degree)
+	a := Point{r3.Vector{X: 1, Y: 0, Z: 0}}
+	tests := []struct {
+		name    string
+		b       Point
+		minVert int
+	}{
+		{name: "exact_antipodal", b: Point{r3.Vector{X: -1, Y: 0, Z: 0}}, minVert: 3},
+		{name: "near_antipodal_1e-10", b: PointFromCoords(-1, 1e-10, 0), minVert: 3},
+		{name: "near_antipodal_1e-200", b: Point{r3.Vector{X: -1, Y: 1e-200, Z: 0}}, minVert: 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pts := tess.AppendProjected(a, tc.b, nil)
+			if len(pts) < tc.minVert {
+				t.Errorf("AppendProjected(%v, %v) returned %d points, want >= %d", a, tc.b, len(pts), tc.minVert)
+			}
+			for i, p := range pts {
+				if math.IsNaN(p.X) || math.IsNaN(p.Y) {
+					t.Errorf("AppendProjected(%v, %v)[%d] = %v, want finite point", a, tc.b, i, p)
+				}
+			}
+		})
+	}
+}
+
+func TestEdgeTessellatorMercatorPoleCrossing(t *testing.T) {
+	// A finite Mercator edge whose geodesic passes directly over the north pole
+	// produces an infinite midpoint y; it must tessellate accurately and terminate
+	// rather than bailing out to a single segment with 45-degree error.
+	merc := NewMercatorProjection(180)
+	tess := NewEdgeTessellator(merc, 1e-3*s1.Degree)
+	a := PointFromLatLng(LatLngFromDegrees(45, 0))
+	b := PointFromLatLng(LatLngFromDegrees(45, 180))
+	pts := tess.AppendProjected(a, b, nil)
+	if len(pts) <= 3 {
+		t.Errorf("Mercator AppendProjected(%v, %v) returned %d points, want > 3", a, b, len(pts))
+	}
+	for i, p := range pts {
+		if math.IsNaN(p.X) || math.IsNaN(p.Y) {
+			t.Errorf("Mercator AppendProjected(%v, %v)[%d] = %v, want non-NaN", a, b, i, p)
+		}
+	}
+}
+
+func TestEdgeTessellatorWrappedLargeCoordinates(t *testing.T) {
+	// Large wrapped x coordinates (where 1e15 + 10 != 1e15) must reduce into
+	// [-180, 180] and match the reduced edge within tolerance.
+	proj := NewPlateCarreeProjection(180)
+	tess := NewEdgeTessellator(proj, 1e-3*s1.Degree)
+	pa := r2.Point{X: 1e15, Y: 10}
+	pb := r2.Point{X: 1e15 + 10, Y: 10}
+	got := tess.AppendUnprojected(pa, pb, nil)
+	reducedA := reduceWrapped(pa, proj.WrapDistance())
+	reducedB := reduceWrapped(pb, proj.WrapDistance())
+	want := tess.AppendUnprojected(reducedA, reducedB, nil)
+
+	if len(got) < 2 {
+		t.Fatalf("AppendUnprojected(%v, %v) returned %d points, want >= 2", pa, pb, len(got))
+	}
+	if len(got) != len(want) {
+		t.Fatalf("len(AppendUnprojected(%v, %v)) = %d, want %d (reduced %v -> %v)",
+			pa, pb, len(got), len(want), reducedA, reducedB)
+	}
+	for i := range got {
+		if d := got[i].Distance(want[i]); d > 1e-12*s1.Radian {
+			t.Errorf("AppendUnprojected(%v, %v)[%d] = %v, want %v (distance %v)",
+				pa, pb, i, got[i], want[i], d)
+		}
+	}
+	if span := got[0].Distance(got[len(got)-1]).Degrees(); span < 9.0 {
+		t.Errorf("AppendUnprojected(%v, %v) endpoint span = %v deg, want ~10 deg", pa, pb, span)
+	}
+}
+
+func TestEdgeTessellatorTermination(t *testing.T) {
+	plate := NewPlateCarreeProjection(180)
+	merc := NewMercatorProjection(180)
+	tessPlate := NewEdgeTessellator(plate, 1e-3*s1.Degree)
+	tessMerc := NewEdgeTessellator(merc, 1e-3*s1.Degree)
+
+	unprojectedTests := []struct {
+		name   string
+		tess   *EdgeTessellator
+		pa, pb r2.Point
+	}{
+		{
+			name: "mercator_inf_endpoints",
+			tess: tessMerc,
+			pa:   r2.Point{X: 0, Y: math.Inf(1)},
+			pb:   r2.Point{X: 0, Y: math.Inf(-1)},
+		},
+		{
+			name: "mercator_deep_stack_max_float",
+			tess: tessMerc,
+			pa:   r2.Point{X: -1, Y: -1},
+			pb:   r2.Point{X: -1, Y: math.MaxFloat64},
+		},
+		{
+			name: "adjacent_ulp_large_y",
+			tess: tessPlate,
+			pa:   r2.Point{X: 0, Y: 1e18},
+			pb:   r2.Point{X: 0, Y: math.Nextafter(1e18, math.Inf(1))},
+		},
+	}
+	for _, tc := range unprojectedTests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := make([]Point, 0, 8)
+			got := tc.tess.AppendUnprojected(tc.pa, tc.pb, buf)
+			if len(got) < 2 {
+				t.Errorf("AppendUnprojected(%v, %v) returned %d points, want >= 2", tc.pa, tc.pb, len(got))
+			}
+			if cap(got) < 8 {
+				t.Errorf("AppendUnprojected(%v, %v) cap = %d, want >= 8 (caller buffer capacity preserved)", tc.pa, tc.pb, cap(got))
+			}
+		})
+	}
+
+	unit := PointFromCoords(1, 0, 0)
+	projectedTests := []struct {
+		name string
+		tess *EdgeTessellator
+		a, b Point
+	}{
+		{
+			name: "mercator_north_pole_endpoint",
+			tess: tessMerc,
+			a:    Point{r3.Vector{X: 0, Y: 0, Z: 1}},
+			b:    unit,
+		},
+		{
+			name: "nan_endpoint",
+			tess: tessPlate,
+			a:    Point{r3.Vector{X: math.NaN(), Y: 0, Z: 0}},
+			b:    unit,
+		},
+		{
+			name: "inf_endpoint",
+			tess: tessPlate,
+			a:    Point{r3.Vector{X: math.Inf(1), Y: 0, Z: 0}},
+			b:    unit,
+		},
+	}
+	for _, tc := range projectedTests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.tess.AppendProjected(tc.a, tc.b, nil)
+			if len(got) < 2 {
+				t.Errorf("AppendProjected(%v, %v) returned %d points, want >= 2", tc.a, tc.b, len(got))
+			}
+		})
 	}
 }
 
