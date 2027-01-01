@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand"
 	"reflect"
 	"testing"
 
@@ -368,5 +369,152 @@ func BenchmarkRectDecode(b *testing.B) {
 		if err := out.Decode(r); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func BenchmarkEncode(b *testing.B) {
+	for _, tc := range makeCodecBenchCases() {
+		b.Run("type="+tc.name, func(b *testing.B) {
+			var buf bytes.Buffer
+			if err := tc.encode(&buf); err != nil {
+				b.Fatalf("BenchmarkEncode/type=%s: initial encode error = %v, want nil", tc.name, err)
+			}
+			if tc.wantVersion != 0 && (buf.Len() == 0 || buf.Bytes()[0] != tc.wantVersion) {
+				var got byte
+				if buf.Len() > 0 {
+					got = buf.Bytes()[0]
+				}
+				b.Fatalf("BenchmarkEncode/type=%s: wire version byte = %d, want %d", tc.name, got, tc.wantVersion)
+			}
+			encodedLen := int64(buf.Len())
+			b.ReportAllocs()
+			b.SetBytes(encodedLen)
+			for b.Loop() {
+				buf.Reset()
+				if err := tc.encode(&buf); err != nil {
+					b.Fatalf("BenchmarkEncode/type=%s: encode error = %v, want nil", tc.name, err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkDecode(b *testing.B) {
+	for _, tc := range makeCodecBenchCases() {
+		if tc.skipDecode {
+			continue
+		}
+		b.Run("type="+tc.name, func(b *testing.B) {
+			var buf bytes.Buffer
+			if err := tc.encode(&buf); err != nil {
+				b.Fatalf("BenchmarkDecode/type=%s: setup encode error = %v, want nil", tc.name, err)
+			}
+			if tc.wantVersion != 0 && (buf.Len() == 0 || buf.Bytes()[0] != tc.wantVersion) {
+				var got byte
+				if buf.Len() > 0 {
+					got = buf.Bytes()[0]
+				}
+				b.Fatalf("BenchmarkDecode/type=%s: wire version byte = %d, want %d", tc.name, got, tc.wantVersion)
+			}
+			encoded := append([]byte(nil), buf.Bytes()...)
+			r := bytes.NewReader(encoded)
+			target := tc.newTarget()
+			b.ReportAllocs()
+			b.SetBytes(int64(len(encoded)))
+			for b.Loop() {
+				r.Reset(encoded)
+				if err := target.Decode(r); err != nil {
+					b.Fatalf("BenchmarkDecode/type=%s: decode(%d bytes) error = %v, want nil", tc.name, len(encoded), err)
+				}
+			}
+		})
+	}
+}
+
+type codecBenchCase struct {
+	name        string
+	encode      func(w io.Writer) error
+	newTarget   func() decodableRegion
+	wantVersion byte
+	skipDecode  bool
+}
+
+func makeCodecBenchCases() []codecBenchCase {
+	rng := rand.New(rand.NewSource(1))
+	capVal := CapFromCenterAngle(PointFromCoords(1, 2, 3), kmToAngle(50))
+	cidVal := CellIDFromLatLng(LatLngFromDegrees(39.0, -120.0))
+	cellVal := CellFromCellID(cidVal)
+	cuVal := make(CellUnion, 100)
+	for i := range cuVal {
+		cuVal[i] = randomCellIDForLevel(14, rng)
+	}
+	cuVal.Normalize()
+	rectVal := RectFromCenterSize(LatLngFromDegrees(80, 170), LatLngFromDegrees(40, 60))
+	ptVal := PointFromCoords(12.34, 56.78, 9.1011)
+	plVal := Polyline(regularPoints(PointFromCoords(1, 1, 1), kmToAngle(10), 256))
+	loopVal := RegularLoop(PointFromCoords(1, 1, 1), kmToAngle(10), 256)
+	polyLossless := PolygonFromLoops([]*Loop{
+		RegularLoop(PointFromCoords(1, 1, 1), kmToAngle(10), 1024),
+	})
+	snappedPts := regularPoints(PointFromCoords(1, 1, 1), kmToAngle(50), 1024)
+	for i, pt := range snappedPts {
+		snappedPts[i] = cellIDFromPoint(pt).Parent(20).Point()
+	}
+	polyCompressed := PolygonFromLoops([]*Loop{LoopFromPoints(snappedPts)})
+
+	return []codecBenchCase{
+		{
+			name:      "Cap",
+			encode:    capVal.Encode,
+			newTarget: func() decodableRegion { return new(Cap) },
+		},
+		{
+			name:      "CellID",
+			encode:    cidVal.Encode,
+			newTarget: func() decodableRegion { return new(CellID) },
+		},
+		{
+			name:      "Cell",
+			encode:    cellVal.Encode,
+			newTarget: func() decodableRegion { return new(Cell) },
+		},
+		{
+			name:      "CellUnion100",
+			encode:    cuVal.Encode,
+			newTarget: func() decodableRegion { return new(CellUnion) },
+		},
+		{
+			name:       "Rect",
+			encode:     rectVal.Encode,
+			newTarget:  func() decodableRegion { return new(Rect) },
+			skipDecode: true, // Already covered by BenchmarkRectDecode.
+		},
+		{
+			name:      "Point",
+			encode:    ptVal.Encode,
+			newTarget: func() decodableRegion { return new(Point) },
+		},
+		{
+			name:      "Polyline256",
+			encode:    plVal.Encode,
+			newTarget: func() decodableRegion { return new(Polyline) },
+		},
+		{
+			name:      "Loop256",
+			encode:    loopVal.Encode,
+			newTarget: func() decodableRegion { return new(Loop) },
+		},
+		{
+			name:        "Polygon1024Lossless",
+			encode:      polyLossless.Encode,
+			newTarget:   func() decodableRegion { return new(Polygon) },
+			wantVersion: uint8(encodingVersion),
+		},
+		{
+			name:        "Polygon1024Compressed",
+			encode:      polyCompressed.Encode,
+			newTarget:   func() decodableRegion { return new(Polygon) },
+			wantVersion: uint8(encodingPolygonCompressedVersion),
+		},
 	}
 }

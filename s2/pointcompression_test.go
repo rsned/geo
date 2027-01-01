@@ -17,6 +17,7 @@ package s2
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"reflect"
@@ -489,4 +490,92 @@ func TestDecodeFacesAcceptsExactRunCounts(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("decodeFaces(3) = %v, want %v", got, want)
 	}
+}
+
+func BenchmarkEncodePointsCompressed(b *testing.B) {
+	for _, n := range []int{16, 64, 256, 1024, 16384} {
+		b.Run(fmt.Sprintf("points=%d", n), func(b *testing.B) {
+			for _, level := range []int{10, 20, MaxLevel} {
+				b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+					pts := makeBenchmarkSnappedPoints(n, level)
+					sitis := (&Loop{vertices: pts}).xyzFaceSiTiVertices()
+					var buf bytes.Buffer
+					e := &encoder{w: &buf}
+					encodePointsCompressed(e, sitis, level)
+					if e.err != nil {
+						b.Fatalf("encodePointsCompressed(n=%d, level=%d) setup error = %v, want nil", n, level, e.err)
+					}
+					encodedLen := buf.Len()
+					b.ReportAllocs()
+					b.SetBytes(int64(encodedLen))
+					for b.Loop() {
+						buf.Reset()
+						e := &encoder{w: &buf}
+						encodePointsCompressed(e, sitis, level)
+						if e.err != nil {
+							b.Fatalf("encodePointsCompressed(n=%d, level=%d) error = %v, want nil", n, level, e.err)
+						}
+					}
+					b.ReportMetric(float64(encodedLen)/float64(n), "bytes/pt")
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkDecodePointsCompressed(b *testing.B) {
+	for _, n := range []int{16, 64, 256, 1024, 16384} {
+		b.Run(fmt.Sprintf("points=%d", n), func(b *testing.B) {
+			for _, level := range []int{10, 20, MaxLevel} {
+				b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+					pts := makeBenchmarkSnappedPoints(n, level)
+					sitis := (&Loop{vertices: pts}).xyzFaceSiTiVertices()
+					var buf bytes.Buffer
+					e := &encoder{w: &buf}
+					encodePointsCompressed(e, sitis, level)
+					if e.err != nil {
+						b.Fatalf("encodePointsCompressed(n=%d, level=%d) setup error = %v, want nil", n, level, e.err)
+					}
+					encoded := append([]byte(nil), buf.Bytes()...)
+					r := bytes.NewReader(encoded)
+					b.ReportAllocs()
+					b.SetBytes(int64(len(encoded)))
+					for b.Loop() {
+						r.Reset(encoded)
+						d := &decoder{r: r}
+						got := decodePointsCompressed(d, level, n)
+						if d.err != nil || len(got) != n {
+							b.Fatalf("decodePointsCompressed(level=%d, n=%d): got len=%d err=%v, want len=%d err=nil", level, n, len(got), d.err, n)
+						}
+					}
+					b.ReportMetric(float64(len(encoded))/float64(n), "bytes/pt")
+				})
+			}
+		})
+	}
+}
+
+// makeBenchmarkSnappedPoints traces a multi-turn Archimedean spiral on Face 0
+// with step spacing >= 2.5 cell widths at the target level plus bounded radial
+// jitter, avoiding degenerate delta=(0,0) collapse even for large n at level 10.
+func makeBenchmarkSnappedPoints(nvertices, level int) []Point {
+	cellWidthUV := 2.0 / float64(uint64(1)<<level)
+	step := 2.5 * cellWidthUV
+	turnSpacing := 2.0 * step
+	bSpiral := turnSpacing / (2 * math.Pi)
+
+	pts := make([]Point, nvertices)
+	r := 2.0 * step
+	theta := 0.0
+	for i := range pts {
+		jitter := (float64((i*17+3)%7) - 3.0) * 0.15 * step
+		u := (r + jitter) * math.Cos(theta)
+		v := (r + jitter) * math.Sin(theta)
+		pt := Point{faceUVToXYZ(0, u, v).Normalize()}
+		pts[i] = cellIDFromPoint(pt).Parent(level).Point()
+		dTheta := step / r
+		theta += dTheta
+		r += bSpiral * dTheta
+	}
+	return pts
 }

@@ -15,6 +15,7 @@
 package s2
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
@@ -175,5 +176,114 @@ func TestIDSetLexiconClear(t *testing.T) {
 	}
 }
 
-// TODO(roberts): Differences from C++
-// Benchmarking methods.
+func BenchmarkSequenceLexiconAdd(b *testing.B) {
+	for _, n := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("seqs=%d", n), func(b *testing.B) {
+			for _, tc := range []struct {
+				name    string
+				dupHalf bool
+			}{
+				{name: "0pct", dupHalf: false},
+				{name: "50pct", dupHalf: true},
+			} {
+				b.Run("dupRate="+tc.name, func(b *testing.B) {
+					seqs := makeBenchmarkSequences(n, tc.dupHalf)
+					b.ReportAllocs()
+					for b.Loop() {
+						lex := newSequenceLexicon()
+						for _, s := range seqs {
+							lex.add(s)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkSequenceLexiconLookup(b *testing.B) {
+	for _, n := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("seqs=%d", n), func(b *testing.B) {
+			seqs := makeBenchmarkSequences(n, false)
+			lex := newSequenceLexicon()
+			ids := make([]int32, n)
+			for i, s := range seqs {
+				ids[i] = lex.add(s)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				lex.sequence(ids[i])
+				i++
+				if i == n {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkSequenceLexiconAddExisting(b *testing.B) {
+	for _, n := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("seqs=%d", n), func(b *testing.B) {
+			seqs := makeBenchmarkSequences(n, false)
+			lex := newSequenceLexicon()
+			for _, s := range seqs {
+				lex.add(s)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				lex.add(seqs[i])
+				i++
+				if i == n {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkIDSetLexiconAdd(b *testing.B) {
+	for _, n := range []int{100, 1000} {
+		b.Run(fmt.Sprintf("sets=%d", n), func(b *testing.B) {
+			b.Run("kind=singleton", func(b *testing.B) {
+				lex := newIDSetLexicon()
+				b.ReportAllocs()
+				for b.Loop() {
+					for i := range n {
+						lex.add(int32(i))
+					}
+				}
+			})
+
+			b.Run("kind=smallSet", func(b *testing.B) {
+				sets := make([][]int32, n)
+				for i := range n {
+					k := int32(i)
+					sets[i] = []int32{k + 3, k + 1, k + 2, k + 1}
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					lex := newIDSetLexicon()
+					for _, s := range sets {
+						lex.add(s...)
+					}
+				}
+			})
+		})
+	}
+}
+
+func makeBenchmarkSequences(n int, dupHalf bool) [][]int32 {
+	seqs := make([][]int32, n)
+	uniqueCount := n
+	if dupHalf && n > 1 {
+		uniqueCount = n / 2
+	}
+	for i := range n {
+		k := int32(i % uniqueCount)
+		seqs[i] = []int32{k, k*3 + 1, k*7 + 2, k*11 + 3}
+	}
+	return seqs
+}
