@@ -21,6 +21,7 @@ import (
 	"io"
 	"math"
 	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/golang/geo/r1"
@@ -2193,6 +2194,145 @@ func TestLoopDecodeCompressedPreservesValidDepth(t *testing.T) {
 				t.Errorf("got.depth = %d, want %d", got.depth, src.depth)
 			}
 		})
+	}
+}
+
+func TestLoopUnindexedContainsThreshold(t *testing.T) {
+	center := parsePoint("10:20")
+	outside := parsePoint("-40:-120")
+
+	tests := []struct {
+		name  string
+		build func(t *testing.T) (*Loop, Point)
+	}{
+		{
+			name: "regular_loop",
+			build: func(t *testing.T) (*Loop, Point) {
+				return RegularLoop(center, 5*s1.Degree, 128), center
+			},
+		},
+		{
+			name: "after_invert",
+			build: func(t *testing.T) (*Loop, Point) {
+				loop := RegularLoop(center, 5*s1.Degree, 128)
+				loop.index.Build()
+				loop.Invert()
+				return loop, outside
+			},
+		},
+		{
+			name: "after_decode",
+			build: func(t *testing.T) (*Loop, Point) {
+				orig := RegularLoop(center, 5*s1.Degree, 128)
+				var buf bytes.Buffer
+				if err := orig.Encode(&buf); err != nil {
+					t.Fatalf("orig.Encode() = %v, want nil", err)
+				}
+				var decoded Loop
+				if err := decoded.Decode(&buf); err != nil {
+					t.Fatalf("decoded.Decode() = %v, want nil", err)
+				}
+				return &decoded, center
+			},
+		},
+		{
+			name: "after_decode_compressed",
+			build: func(t *testing.T) (*Loop, Point) {
+				orig := RegularLoop(center, 5*s1.Degree, 128)
+				var buf bytes.Buffer
+				e := &encoder{w: &buf}
+				orig.encodeCompressed(e, MaxLevel, orig.xyzFaceSiTiVertices())
+				if e.err != nil {
+					t.Fatalf("orig.encodeCompressed() = %v, want nil", e.err)
+				}
+				var decoded Loop
+				d := &decoder{r: bytes.NewReader(buf.Bytes())}
+				decoded.decodeCompressed(d, MaxLevel)
+				if d.err != nil {
+					t.Fatalf("decoded.decodeCompressed() = %v, want nil", d.err)
+				}
+				return &decoded, center
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			loop, insidePt := tc.build(t)
+			for i := 1; i < maxUnindexedContainsCalls; i++ {
+				if got := loop.ContainsPoint(insidePt); !got {
+					t.Fatalf("call %d: loop.ContainsPoint(%v) = %t, want true", i, insidePt, got)
+				}
+				if got := loop.index.IsFresh(); got {
+					t.Fatalf("call %d: loop.index.IsFresh() = %t, want false before threshold %d", i, got, maxUnindexedContainsCalls)
+				}
+			}
+			if got := loop.ContainsPoint(insidePt); !got {
+				t.Fatalf("call %d: loop.ContainsPoint(%v) = %t, want true", maxUnindexedContainsCalls, insidePt, got)
+			}
+			if got := loop.index.IsFresh(); !got {
+				t.Errorf("call %d: loop.index.IsFresh() = %t, want true", maxUnindexedContainsCalls, got)
+			}
+		})
+	}
+
+	t.Run("small_loop_skips_counter_allocation", func(t *testing.T) {
+		small := RegularLoop(center, 5*s1.Degree, maxBruteForceVertices)
+		if small.unindexedContainsCalls != nil {
+			t.Errorf("RegularLoop(%d vertices).unindexedContainsCalls = %p, want nil", maxBruteForceVertices, small.unindexedContainsCalls)
+		}
+		for i := range maxUnindexedContainsCalls + 5 {
+			if got := small.ContainsPoint(center); !got {
+				t.Fatalf("call %d: small.ContainsPoint(%v) = %t, want true", i, center, got)
+			}
+		}
+		if got := small.index.IsFresh(); got {
+			t.Errorf("small.index.IsFresh() = %t, want false", got)
+		}
+	})
+}
+
+func TestLoopContainsPointConcurrent(t *testing.T) {
+	center := parsePoint("10:20")
+	outside := parsePoint("-40:-120")
+	loop := RegularLoop(center, 5*s1.Degree, 128)
+
+	const numContainsWorkers = 48
+	const numEncodeWorkers = 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+
+	for i := range numContainsWorkers {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			<-start
+			if got := loop.ContainsPoint(center); !got {
+				t.Errorf("worker %d: loop.ContainsPoint(%v) = %t, want true", id, center, got)
+			}
+			if got := loop.ContainsPoint(outside); got {
+				t.Errorf("worker %d: loop.ContainsPoint(%v) = %t, want false", id, outside, got)
+			}
+		}(i)
+	}
+
+	for i := range numEncodeWorkers {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			<-start
+			var buf bytes.Buffer
+			if err := loop.Encode(&buf); err != nil {
+				t.Errorf("encode worker %d: loop.Encode() = %v, want nil", id, err)
+			}
+		}(i)
+	}
+
+	close(start)
+	wg.Wait()
+
+	if got := loop.index.IsFresh(); !got {
+		t.Errorf("loop.index.IsFresh() after %d concurrent callers = %t, want true", numContainsWorkers, got)
 	}
 }
 

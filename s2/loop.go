@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sync/atomic"
 
 	"github.com/golang/geo/r1"
 	"github.com/golang/geo/r3"
@@ -67,6 +68,30 @@ type Loop struct {
 
 	// index is the spatial index for this Loop.
 	index *ShapeIndex
+
+	// unindexedContainsCalls counts ContainsPoint calls made before the spatial
+	// index is built. Stored behind a pointer allocated only for loops with more
+	// than maxBruteForceVertices vertices so value-receiver methods like Encode
+	// can copy Loop concurrently with ContainsPoint without racing, and small
+	// loops incur zero extra allocations.
+	unindexedContainsCalls *atomic.Int32
+}
+
+const (
+	maxBruteForceVertices     = 32
+	maxUnindexedContainsCalls = 20
+)
+
+func (l *Loop) resetUnindexedContainsCalls() {
+	if len(l.vertices) > maxBruteForceVertices {
+		if l.unindexedContainsCalls == nil {
+			l.unindexedContainsCalls = new(atomic.Int32)
+		} else {
+			l.unindexedContainsCalls.Store(0)
+		}
+	} else {
+		l.unindexedContainsCalls = nil
+	}
 }
 
 // LoopFromPoints constructs a loop from the given points.
@@ -167,9 +192,12 @@ func (l *Loop) initOriginAndBound() {
 	// the index.
 	l.initBound()
 
-	// Create a new index and add us to it.
-	l.index = NewShapeIndex()
+	// Add this loop to its spatial index (reusing the index allocated in the constructor).
+	if l.index == nil {
+		l.index = NewShapeIndex()
+	}
 	l.index.Add(l)
+	l.resetUnindexedContainsCalls()
 }
 
 // initBound sets up the approximate bounding Rects for this loop.
@@ -608,19 +636,17 @@ func (l *Loop) ContainsPoint(p Point) bool {
 	}
 
 	// For small loops it is faster to just check all the crossings.  We also
-	// use this method during loop initialization because InitOriginAndBound()
-	// calls Contains() before InitIndex().  Otherwise, we keep track of the
-	// number of calls to Contains() and only build the index when enough calls
-	// have been made so that we think it is worth the effort.  Note that the
-	// code below is structured so that if many calls are made in parallel only
-	// one thread builds the index, while the rest continue using brute force
-	// until the index is actually available.
-
-	const maxBruteForceVertices = 32
-	// TODO(roberts): add unindexed contains calls tracking
-
+	// use this method during loop initialization because initOriginAndBound()
+	// calls ContainsPoint() before initializing the index.  Otherwise, we keep
+	// track of the number of calls to ContainsPoint() and only build the index
+	// when enough calls have been made so that we think it is worth the effort.
+	// Note that the code below is structured so that if many calls are made in
+	// parallel only one goroutine builds the index, while the rest continue
+	// using brute force until the index is actually available.
 	if len(l.index.shapes) == 0 || // Index has not been initialized yet.
-		len(l.vertices) <= maxBruteForceVertices {
+		len(l.vertices) <= maxBruteForceVertices ||
+		(!l.index.IsFresh() && l.unindexedContainsCalls != nil &&
+			l.unindexedContainsCalls.Add(1) != maxUnindexedContainsCalls) {
 		return l.bruteForceContainsPoint(p)
 	}
 
@@ -917,6 +943,7 @@ func (l *Loop) Invert() {
 		l.initBound()
 	}
 	l.index.Add(l)
+	l.resetUnindexedContainsCalls()
 }
 
 // findVertex returns the index of the vertex at the given Point in the range
@@ -1337,6 +1364,7 @@ func (l *Loop) decode(d *decoder) {
 		index:          NewShapeIndex(),
 	}
 	l.index.Add(l)
+	l.resetUnindexedContainsCalls()
 }
 
 // Bitmasks to read from properties.
@@ -1441,6 +1469,7 @@ func (l *Loop) decodeCompressed(d *decoder, snapLevel int) {
 		l.initBound()
 	}
 	l.index.Add(l)
+	l.resetUnindexedContainsCalls()
 }
 
 // crossingTarget is an enum representing the possible crossing target cases for relations.
