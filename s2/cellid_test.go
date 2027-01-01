@@ -1070,6 +1070,69 @@ func TestCellIDDecodeTruncated(t *testing.T) {
 	}
 }
 
+func TestCellIDTokenEdgeCases(t *testing.T) {
+	fromTokenTests := []struct {
+		name  string
+		token string
+		want  CellID
+	}{
+		{name: "empty", token: "", want: CellID(0)},
+		{name: "too_long", token: "0123456789abcdef0", want: CellID(0)},
+		{name: "single_lowercase_hex", token: "1", want: CellID(1 << 60)},
+		{name: "single_uppercase_hex", token: "F", want: CellID(0xf << 60)},
+		{name: "full_lowercase_hex", token: "0123456789abcdef", want: CellID(0x0123456789abcdef)},
+		{name: "full_uppercase_hex", token: "0123456789ABCDEF", want: CellID(0x0123456789abcdef)},
+		{name: "mixed_case_right_padded", token: "80858C", want: CellID(0x80858c0000000000)},
+		{name: "all_zeros", token: "0", want: CellID(0)},
+		{name: "sentinel_hex", token: "ffffffffffffffff", want: SentinelCellID},
+		{name: "invalid_below_zero_slash", token: "/", want: CellID(0)},
+		{name: "invalid_above_nine_colon", token: ":", want: CellID(0)},
+		{name: "invalid_below_upper_a_at", token: "@", want: CellID(0)},
+		{name: "invalid_above_upper_f_G", token: "G", want: CellID(0)},
+		{name: "invalid_below_lower_a_backtick", token: "`", want: CellID(0)},
+		{name: "invalid_above_lower_f_g", token: "g", want: CellID(0)},
+		{name: "invalid_mid_slash", token: "12/4", want: CellID(0)},
+		{name: "invalid_mid_colon", token: "12:4", want: CellID(0)},
+		{name: "invalid_mid_at", token: "12@4", want: CellID(0)},
+		{name: "invalid_mid_upper_G", token: "12G4", want: CellID(0)},
+		{name: "invalid_mid_backtick", token: "12`4", want: CellID(0)},
+		{name: "invalid_mid_lower_g", token: "12g4", want: CellID(0)},
+	}
+	for _, tc := range fromTokenTests {
+		t.Run("from_token/"+tc.name, func(t *testing.T) {
+			if got := CellIDFromToken(tc.token); got != tc.want {
+				t.Errorf("CellIDFromToken(%q) = %#x, want %#x", tc.token, uint64(got), uint64(tc.want))
+			}
+		})
+	}
+
+	toTokenTests := []struct {
+		name string
+		id   CellID
+		want string
+	}{
+		{name: "zero", id: CellID(0), want: "X"},
+		{name: "lowest_bit_one", id: CellID(1), want: "0000000000000001"},
+		{name: "top_nibble_one", id: CellID(1 << 60), want: "1"},
+		{name: "top_nibble_f", id: CellID(0xf << 60), want: "f"},
+		{name: "second_nibble_leading_zero", id: CellID(1 << 56), want: "01"},
+		{name: "sentinel", id: SentinelCellID, want: "ffffffffffffffff"},
+	}
+	for _, tc := range toTokenTests {
+		t.Run("to_token/"+tc.name, func(t *testing.T) {
+			got := tc.id.ToToken()
+			if got != tc.want {
+				t.Errorf("CellID(%#x).ToToken() = %q, want %q", uint64(tc.id), got, tc.want)
+			}
+			if tc.id != 0 {
+				if roundTrip := CellIDFromToken(got); roundTrip != tc.id {
+					t.Errorf("CellIDFromToken(%q) = %#x, want %#x", got, uint64(roundTrip), uint64(tc.id))
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkAllNeighbors(b *testing.B) {
 	level := 12
 	ll := LatLngFromDegrees(10.100001, 10.100002)

@@ -16,13 +16,11 @@ package s2
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"math"
 	"math/bits"
-	"sort"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/golang/geo/r1"
 	"github.com/golang/geo/r2"
@@ -64,15 +62,8 @@ const SentinelCellID = CellID(^uint64(0))
 
 // sortCellIDs sorts the slice of CellIDs in place.
 func sortCellIDs(ci []CellID) {
-	sort.Sort(cellIDs(ci))
+	slices.Sort(ci)
 }
-
-// cellIDs implements the Sort interface for slices of CellIDs.
-type cellIDs []CellID
-
-func (c cellIDs) Len() int           { return len(c) }
-func (c cellIDs) Swap(i, j int)      { c[i], c[j] = c[j], c[i] }
-func (c cellIDs) Less(i, j int) bool { return c[i] < c[j] }
 
 const (
 	// FaceBits is the number of bits used to encode the face number.
@@ -117,16 +108,28 @@ func CellIDFromLatLng(ll LatLng) CellID {
 
 // CellIDFromToken returns a cell given a hex-encoded string of its uint64 ID.
 func CellIDFromToken(s string) CellID {
-	if len(s) > 16 {
+	if len(s) == 0 || len(s) > 16 {
 		return CellID(0)
 	}
-	n, err := strconv.ParseUint(s, 16, 64)
-	if err != nil {
-		return CellID(0)
+	var n uint64
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		var d uint64
+		switch {
+		case c >= '0' && c <= '9':
+			d = uint64(c - '0')
+		case c >= 'a' && c <= 'f':
+			d = uint64(c-'a') + 10
+		case c >= 'A' && c <= 'F':
+			d = uint64(c-'A') + 10
+		default:
+			return CellID(0)
+		}
+		n = (n << 4) | d
 	}
 	// Equivalent to right-padding string with zeros to 16 characters.
 	if len(s) < 16 {
-		n = n << (4 * uint(16-len(s)))
+		n <<= 4 * uint(16-len(s))
 	}
 	return CellID(n)
 }
@@ -134,11 +137,17 @@ func CellIDFromToken(s string) CellID {
 // ToToken returns a hex-encoded string of the uint64 cell id, with leading
 // zeros included but trailing zeros stripped.
 func (ci CellID) ToToken() string {
-	s := strings.TrimRight(fmt.Sprintf("%016x", uint64(ci)), "0")
-	if len(s) == 0 {
+	if ci == 0 {
 		return "X"
 	}
-	return s
+	const hexDigits = "0123456789abcdef"
+	v := uint64(ci)
+	n := 16 - (bits.TrailingZeros64(v) >> 2)
+	var buf [16]byte
+	for i := range n {
+		buf[i] = hexDigits[(v>>uint(60-4*i))&0xf]
+	}
+	return string(buf[:n])
 }
 
 // IsValid reports whether ci represents a valid cell.
@@ -555,7 +564,7 @@ func (ci CellID) faceIJOrientation() (f, i, j, orientation int) {
 	// representing the cube face.
 	for k := 7; k >= 0; k-- {
 		orientation += (int(uint64(ci)>>uint64(k*2*lookupBits+1)) & ((1 << uint(2*nbits)) - 1)) << 2
-		orientation = lookupIJ[orientation]
+		orientation = int(lookupIJ[orientation])
 		i += (orientation >> (lookupBits + 2)) << uint(k*lookupBits)
 		j += ((orientation >> 2) & ((1 << lookupBits) - 1)) << uint(k*lookupBits)
 		orientation &= (swapMask | invertMask)
@@ -594,7 +603,7 @@ func cellIDFromFaceIJ(f, i, j int) CellID {
 		mask := (1 << lookupBits) - 1
 		bits += ((i >> uint(k*lookupBits)) & mask) << (lookupBits + 2)
 		bits += ((j >> uint(k*lookupBits)) & mask) << 2
-		bits = lookupPos[bits]
+		bits = int(lookupPos[bits])
 		n |= uint64(bits>>2) << (uint(k) * 2 * lookupBits)
 		bits &= (swapMask | invertMask)
 	}
@@ -710,8 +719,8 @@ var (
 		{3, 1, 0, 2}, // swapped & inverted: (1,1), (0,1), (0,0), (1,0)
 	}
 	posToOrientation = [4]int{swapMask, 0, 0, invertMask | swapMask}
-	lookupIJ         [1 << (2*lookupBits + 2)]int
-	lookupPos        [1 << (2*lookupBits + 2)]int
+	lookupIJ         [1 << (2*lookupBits + 2)]uint16
+	lookupPos        [1 << (2*lookupBits + 2)]uint16
 )
 
 func init() {
@@ -725,8 +734,8 @@ func init() {
 func initLookupCell(level, i, j, origOrientation, pos, orientation int) {
 	if level == lookupBits {
 		ij := (i << lookupBits) + j
-		lookupPos[(ij<<2)+origOrientation] = (pos << 2) + orientation
-		lookupIJ[(pos<<2)+origOrientation] = (ij << 2) + orientation
+		lookupPos[(ij<<2)+origOrientation] = uint16((pos << 2) + orientation)
+		lookupIJ[(pos<<2)+origOrientation] = uint16((ij << 2) + orientation)
 		return
 	}
 
