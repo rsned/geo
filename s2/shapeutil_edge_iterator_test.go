@@ -23,8 +23,8 @@ func allEdgesInShapeIndex(index *ShapeIndex) []Edge {
 	var result []Edge
 	// Iterator works over the shapes in shape ID order, so we don't just
 	// range over the map here because order is not guaranteed.
-	for i := 0; i < len(index.shapes); i++ {
-		shape := index.shapes[int32(i)]
+	for i := int32(0); i < index.nextID; i++ {
+		shape := index.shapes[i]
 		if shape == nil {
 			continue
 		}
@@ -36,14 +36,21 @@ func allEdgesInShapeIndex(index *ShapeIndex) []Edge {
 }
 
 func verifyEdgeIterator(t *testing.T, index *ShapeIndex) {
+	t.Helper()
 	expected := allEdgesInShapeIndex(index)
 	i := 0
 
 	for iter := NewEdgeIterator(index); !iter.Done(); iter.Next() {
+		if i >= len(expected) {
+			t.Fatalf("EdgeIterator yielded unexpected edge[%d] = %v (only %d expected)", i, iter.Edge(), len(expected))
+		}
 		if got, want := iter.Edge(), expected[i]; got != want {
 			t.Errorf("edge[%d] = %v, want %v", i, got, want)
 		}
 		i++
+	}
+	if i != len(expected) {
+		t.Errorf("EdgeIterator visited %d edges, want %d", i, len(expected))
 	}
 }
 
@@ -73,10 +80,49 @@ func TestShapeutilEdgeIteratorCollection(t *testing.T) {
 }
 
 func TestShapeutilEdgeIteratorRemove(t *testing.T) {
-	index := makeShapeIndex("1:1|7:2#1:1,2:2,3:3|2:2,1:7#10:10,10:0,0:0;20:20,20:10,10:10|15:15,15:0,0:0")
-	index.Remove(index.Shape(0))
+	const geom = "1:1|7:2#1:1,2:2,3:3|2:2,1:7#10:10,10:0,0:0;20:20,20:10,10:10|15:15,15:0,0:0"
 
-	verifyEdgeIterator(t, index)
+	t.Run("remove_first", func(t *testing.T) {
+		index := makeShapeIndex(geom)
+		index.Remove(index.Shape(0))
+		verifyEdgeIterator(t, index)
+	})
+
+	t.Run("remove_middle_and_last", func(t *testing.T) {
+		index := makeShapeIndex(geom)
+		lastID := index.nextID - 1
+		midID := lastID / 2
+		index.Remove(index.Shape(midID))
+		index.Remove(index.Shape(lastID))
+		verifyEdgeIterator(t, index)
+	})
+
+	t.Run("remove_all", func(t *testing.T) {
+		index := makeShapeIndex(geom)
+		for id := int32(0); id < index.nextID; id++ {
+			if s := index.Shape(id); s != nil {
+				index.Remove(s)
+			}
+		}
+		verifyEdgeIterator(t, index)
+	})
+
+	t.Run("zero_edge_full_polygon", func(t *testing.T) {
+		index := NewShapeIndex()
+		first := PolylineFromLatLngs([]LatLng{LatLngFromDegrees(0, 0), LatLngFromDegrees(0, 1)})
+		full := FullPolygon()
+		last := PolylineFromLatLngs([]LatLng{LatLngFromDegrees(1, 0), LatLngFromDegrees(1, 1)})
+		index.Add(first)
+		index.Add(full)
+		index.Add(last)
+		verifyEdgeIterator(t, index)
+
+		index.Remove(first)
+		verifyEdgeIterator(t, index)
+
+		index.Remove(last)
+		verifyEdgeIterator(t, index)
+	})
 }
 
 // edgeIteratorEq reports if two edge iterators are the same.

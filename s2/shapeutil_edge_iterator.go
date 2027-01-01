@@ -51,14 +51,14 @@ func (e *EdgeIterator) Edge() Edge {
 }
 
 // Done reports if the iterator is positioned at or after the last index edge.
-func (e *EdgeIterator) Done() bool { return e.shapeID >= int32(len(e.index.shapes)) }
+func (e *EdgeIterator) Done() bool { return e.shapeID >= e.index.nextID }
 
 // Next positions the iterator at the next index edge.
 func (e *EdgeIterator) Next() {
 	e.edgeID++
 	for ; e.edgeID >= e.numEdges; e.edgeID++ {
 		e.shapeID++
-		if e.shapeID >= int32(len(e.index.shapes)) {
+		if e.shapeID >= e.index.nextID {
 			break
 		}
 		shape := e.index.Shape(e.shapeID)
