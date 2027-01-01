@@ -169,14 +169,14 @@ func siTiToST(si uint32) float64 {
 	return float64(si) / float64(maxSiTi)
 }
 
-// stToSiTi converts the s- or t-value to the nearest si- or ti-coordinate.
-// The result may be outside the range of valid (si,ti)-values. Value of
-// 0.49999999999999994 (math.NextAfter(0.5, -1)), will be incorrectly rounded up.
+// stToSiTi converts a finite s- or t-value (in range so s*maxSiTi fits in int64,
+// matching C++ STtoSiTi) to the nearest si- or ti-coordinate. The result may be
+// outside the range of valid (si,ti)-values.
 func stToSiTi(s float64) uint32 {
-	if s < 0 {
-		return uint32(s*maxSiTi - 0.5)
-	}
-	return uint32(s*maxSiTi + 0.5)
+	// maxSiTi == 2^31, so the result doesn't fit in an int32 when s == 1.
+	// Convert via int64 so finite negative values wrap deterministically across
+	// architectures rather than triggering undefined float-to-uint behavior.
+	return uint32(int64(math.Round(s * maxSiTi)))
 }
 
 // stToUV converts an s or t value to the corresponding u or v value.
@@ -225,7 +225,17 @@ func ijToSTMin(i int) float64 {
 
 // stToIJ converts value in ST coordinates to a value in IJ coordinates.
 func stToIJ(s float64) int {
-	return clamp(int(math.Floor(MaxSize*s)), 0, MaxSize-1)
+	// Catches non-positive values, including NaN and -Inf, avoiding undefined
+	// behavior when casting out-of-range floats to int.
+	if !(s > 0) {
+		return 0
+	}
+	// Clamp to MaxSize - 1 since s == 1.0 is a special case and +Inf must not
+	// be cast to int.
+	if s >= 1 {
+		return MaxSize - 1
+	}
+	return int(MaxSize * s)
 }
 
 // validFaceXYZToUV given a valid face for the given point r (meaning that

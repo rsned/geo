@@ -421,3 +421,60 @@ func TestSTUVFace(t *testing.T) {
 		}
 	}
 }
+
+func TestSTToSiTiEdgeCases(t *testing.T) {
+	// maxSiTi == 2^31 (does not fit in int32), and negative s values must
+	// round via math.Round + int64 rather than undefined negative float->uint32
+	// conversion or +/-0.5 half-ULP rounding bugs.
+	tests := []struct {
+		name string
+		s    float64
+		want uint32
+	}{
+		{name: "one_max_siti", s: 1.0, want: maxSiTi},
+		{name: "pos_zero", s: 0.0, want: 0},
+		{name: "neg_zero", s: math.Copysign(0, -1), want: 0},
+		{name: "nextafter_zero_neg", s: math.Nextafter(0, -1), want: 0},
+		{name: "neg_one_step", s: -1.0 / float64(maxSiTi), want: ^uint32(0)},
+		{name: "neg_one", s: -1.0, want: maxSiTi},
+		{name: "exact_pos_half_tie", s: 0.5 / float64(maxSiTi), want: 1},
+		{name: "exact_neg_half_tie", s: -0.5 / float64(maxSiTi), want: ^uint32(0)},
+		{name: "just_below_pos_half", s: math.Nextafter(0.5, 0) / float64(maxSiTi), want: 0},
+		{name: "just_above_neg_half", s: -math.Nextafter(0.5, 0) / float64(maxSiTi), want: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stToSiTi(tc.s); got != tc.want {
+				t.Errorf("stToSiTi(%g) = %d, want %d", tc.s, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSTToIJEdgeCases(t *testing.T) {
+	tests := []struct {
+		name string
+		s    float64
+		want int
+	}{
+		{name: "pos_nan", s: math.NaN(), want: 0},
+		{name: "neg_nan", s: math.Copysign(math.NaN(), -1), want: 0},
+		{name: "neg_inf", s: math.Inf(-1), want: 0},
+		{name: "neg_one", s: -1.0, want: 0},
+		{name: "nextafter_zero_neg", s: math.Nextafter(0, -1), want: 0},
+		{name: "neg_zero", s: math.Copysign(0, -1), want: 0},
+		{name: "pos_zero", s: 0.0, want: 0},
+		{name: "nextafter_zero_pos", s: math.Nextafter(0.0, 1.0), want: 0},
+		{name: "nextafter_one_below", s: math.Nextafter(1.0, 0.0), want: MaxSize - 1},
+		{name: "one", s: 1.0, want: MaxSize - 1},
+		{name: "two", s: 2.0, want: MaxSize - 1},
+		{name: "pos_inf", s: math.Inf(1), want: MaxSize - 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stToIJ(tc.s); got != tc.want {
+				t.Errorf("stToIJ(%v) = %d, want %d", tc.s, got, tc.want)
+			}
+		})
+	}
+}
