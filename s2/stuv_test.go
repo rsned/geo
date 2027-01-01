@@ -16,6 +16,7 @@ package s2
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -419,5 +420,85 @@ func TestSTUVFace(t *testing.T) {
 		if got := face(test.v); got != test.want {
 			t.Errorf("face(%v) = %d, want %d", test.v, got, test.want)
 		}
+	}
+}
+
+func BenchmarkSTToIJ(b *testing.B) {
+	const batchSize = 1024
+	sts := make([]float64, batchSize)
+	for i := range sts {
+		sts[i] = float64(i) / float64(batchSize)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		stToIJ(sts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkSTToUV(b *testing.B) {
+	const batchSize = 1024
+	sts := make([]float64, batchSize)
+	for i := range sts {
+		sts[i] = float64(i) / float64(batchSize)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		stToUV(sts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkUVToST(b *testing.B) {
+	const batchSize = 1024
+	uvs := make([]float64, batchSize)
+	for i := range uvs {
+		uvs[i] = -1.0 + 2.0*float64(i)/float64(batchSize-1)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		uvToST(uvs[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkXYZToFaceUV(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	vecs := make([]r3.Vector, batchSize)
+	for i := range vecs {
+		vecs[i] = randomPoint(rng).Vector
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		xyzToFaceUV(vecs[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkFaceUVToXYZ(b *testing.B) {
+	const batchSize = 1024
+	type faceUV struct {
+		face int
+		u, v float64
+	}
+	inputs := make([]faceUV, batchSize)
+	for i := range inputs {
+		inputs[i] = faceUV{
+			face: i % 6,
+			u:    -1.0 + 2.0*float64(i)/float64(batchSize-1),
+			v:    -1.0 + 2.0*float64((i*73)%batchSize)/float64(batchSize-1),
+		}
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		in := inputs[i&(batchSize-1)]
+		faceUVToXYZ(in.face, in.u, in.v)
+		i++
 	}
 }

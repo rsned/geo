@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand"
 	"reflect"
 	"testing"
 
@@ -1085,6 +1086,178 @@ func BenchmarkAllNeighbors(b *testing.B) {
 			}
 		})
 	}
+}
+
+func BenchmarkCellIDToPointRaw(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, level, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].rawPoint()
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDToPoint(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, level, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].Point()
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDFromPoint(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cellIDFromPoint(pts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCellIDFromFaceIJ(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	type faceIJ struct {
+		f, i, j int
+	}
+	inputs := make([]faceIJ, batchSize)
+	for idx := range inputs {
+		f, i, j, _ := randomCellIDForLevel(MaxLevel, rng).faceIJOrientation()
+		inputs[idx] = faceIJ{f: f, i: i, j: j}
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		in := inputs[i&(batchSize-1)]
+		cellIDFromFaceIJ(in.f, in.i, in.j)
+		i++
+	}
+}
+
+func BenchmarkCellIDLevel(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, level, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].Level()
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDChildPosition(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, MaxLevel, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].ChildPosition(level)
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDToToken(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, level, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].ToToken()
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDFromToken(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := makeBenchmarkCellIDs(batchSize, level, rng)
+			tokens := make([]string, batchSize)
+			for idx, id := range ids {
+				tokens[idx] = id.ToToken()
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				CellIDFromToken(tokens[i&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellIDCommonAncestorLevel(b *testing.B) {
+	const batchSize = 1024
+	for _, sameFace := range []bool{false, true} {
+		name := "mixed"
+		if sameFace {
+			name = "sameFace"
+		}
+		b.Run("pair="+name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := make([]CellID, batchSize)
+			const posMask = (uint64(1) << PosBits) - 1
+			for idx := range ids {
+				if sameFace {
+					pos := randomUint64(rng) & posMask
+					ids[idx] = CellIDFromFacePosLevel(0, pos, MaxLevel)
+				} else {
+					ids[idx] = randomCellIDForLevel(MaxLevel, rng)
+				}
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				ids[i&(batchSize-1)].CommonAncestorLevel(ids[(i*7+13)&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func makeBenchmarkCellIDs(n, level int, rng *rand.Rand) []CellID {
+	ids := make([]CellID, n)
+	for i := range ids {
+		ids[i] = randomCellIDForLevel(level, rng)
+	}
+	return ids
 }
 
 // TODO(roberts): Remaining tests to convert.

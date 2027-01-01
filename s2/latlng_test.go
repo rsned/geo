@@ -201,3 +201,35 @@ func BenchmarkLatLngGetDistance(b *testing.B) {
 		i++
 	}
 }
+
+func BenchmarkLatLngFromPoint(b *testing.B) {
+	const batchSize = 1024
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		lat := -89.0 + 178.0*float64(i)/float64(batchSize-1)
+		lng := -180.0 + 360.0*float64((i*73)%batchSize)/float64(batchSize)
+		pts[i] = PointFromLatLng(LatLngFromDegrees(lat, lng))
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		LatLngFromPoint(pts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkLatLngNormalized(b *testing.B) {
+	const batchSize = 1024
+	lls := make([]LatLng, batchSize)
+	for i := range lls {
+		lat := -120.0 + 240.0*float64(i)/float64(batchSize-1)
+		lng := -540.0 + 1080.0*float64((i*73)%batchSize)/float64(batchSize)
+		lls[i] = LatLngFromDegrees(lat, lng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		lls[i&(batchSize-1)].Normalized()
+		i++
+	}
+}

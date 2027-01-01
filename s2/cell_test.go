@@ -17,8 +17,10 @@ package s2
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"math"
+	"math/rand"
 	"testing"
 	"unsafe"
 
@@ -907,3 +909,167 @@ func TestCellDecodeRoundTrip(t *testing.T) {
 // TODO(rsned): Differences from C++.
 // CellVsLoopRectBound
 // RectBoundIsLargeEnough
+
+func BenchmarkCellFromCellID(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	ids := make([]CellID, batchSize)
+	for i := range ids {
+		ids[i] = randomCellIDForLevel(rng.Intn(MaxLevel+1), rng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		CellFromCellID(ids[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCellChildren(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := make([]Cell, batchSize)
+	for i := range cells {
+		cells[i] = CellFromCellID(randomCellIDForLevel(rng.Intn(MaxLevel), rng))
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].Children()
+		i++
+	}
+}
+
+func BenchmarkCellDistanceToPoint(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].Distance(pts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCellDistanceToEdge(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	as := make([]Point, batchSize)
+	bs := make([]Point, batchSize)
+	for i := range batchSize {
+		as[i] = randomPoint(rng)
+		bs[i] = randomPoint(rng)
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		idx := i & (batchSize - 1)
+		cells[idx].DistanceToEdge(as[idx], bs[idx])
+		i++
+	}
+}
+
+func BenchmarkCellDistanceToCell(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].DistanceToCell(cells[(i*7+13)&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCellDistanceToCellSameFace(b *testing.B) {
+	const batchSize = 1024
+	for _, level := range []int{10, 20, MaxLevel} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			cells := make([]Cell, batchSize)
+			const posMask = (uint64(1) << PosBits) - 1
+			for idx := range cells {
+				// Spread cells uniformly across face 0's 61-bit Hilbert space.
+				pos := (uint64(idx+1) * 0x9e3779b97f4a7c15) & posMask
+				cells[idx] = CellFromCellID(CellIDFromFacePosLevel(0, pos, level))
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				cells[i&(batchSize-1)].DistanceToCell(cells[(i*7+13)&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellMaxDistanceToCell(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].MaxDistanceToCell(cells[(i*7+13)&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCellContainsPoint(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		if i%2 == 0 {
+			// Exercise interior hits (~50%) alongside global misses (~50%).
+			pts[i] = cells[i].Center()
+		} else {
+			pts[i] = randomPoint(rng)
+		}
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		idx := i & (batchSize - 1)
+		cells[idx].ContainsPoint(pts[idx])
+		i++
+	}
+}
+
+func BenchmarkCellRectBound(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].RectBound()
+		i++
+	}
+}
+
+func BenchmarkCellApproxArea(b *testing.B) {
+	const batchSize = 1024
+	rng := rand.New(rand.NewSource(1))
+	cells := makeBenchmarkCells(batchSize, rng)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		cells[i&(batchSize-1)].ApproxArea()
+		i++
+	}
+}
+
+func makeBenchmarkCells(n int, rng *rand.Rand) []Cell {
+	cells := make([]Cell, n)
+	for i := range cells {
+		cells[i] = CellFromCellID(randomCellIDForLevel(rng.Intn(MaxLevel+1), rng))
+	}
+	return cells
+}
