@@ -48,23 +48,28 @@ const (
 	// https://oeis.org/A002194
 	sqrt3 = 1.73205080756887729352744634150587236694280525381038062805580
 
-	// maxDeterminantError is the maximum error in computing (AxB).C where all vectors
-	// are unit length. Using standard inequalities, it can be shown that
+	// maxDeterminantError is the maximum error in computing (AxB).C where
+	// |A|*|B|*|C| <= 2 (allowing up to two unnormalized Cell edge normals of
+	// length <= sqrt(2)). Using standard inequalities, it can be shown that
 	//
 	//  fl(AxB) = AxB + D where |D| <= (|AxB| + (2/sqrt(3))*|A|*|B|) * e
 	//
 	// where "fl()" denotes a calculation done in floating-point arithmetic,
 	// |x| denotes either absolute value or the L2-norm as appropriate, and
-	// e is a reasonably small value near the noise level of floating point
-	// number accuracy. Similarly,
+	// e = 0.5 * machineEpsilon64. Similarly,
 	//
-	//  fl(B.C) = B.C + d where |d| <= (|B.C| + 2*|B|*|C|) * e .
+	//  fl(B.C) = B.C + d where |d| <= (1.5*|B.C| + 1.5*|B|*|C|) * e .
 	//
-	// Applying these bounds to the unit-length vectors A,B,C and neglecting
+	// Applying these bounds to unit-length vectors A, B, C and neglecting
 	// relative error (which does not affect the sign of the result), we get
 	//
-	//  fl((AxB).C) = (AxB).C + d where |d| <= (3 + 2/sqrt(3)) * e
-	maxDeterminantError = 1.8274 * machineEpsilon64
+	//  fl((AxB).C) = (AxB).C + d where |d| <= (2.5 + 2/sqrt(3)) * e
+	//
+	// which is about 3.6548 * e, or 1.8274 * machineEpsilon64.
+	//
+	// To support vectors with |A|*|B|*|C| <= 2 (such as unnormalized Cell edge
+	// normals of magnitude <= sqrt(2)), we double this value.
+	maxDeterminantError = 3.6548 * machineEpsilon64
 
 	// detErrorMultiplier is the factor to scale the magnitudes by when checking
 	// for the sign of set of points with certainty. Using a similar technique to

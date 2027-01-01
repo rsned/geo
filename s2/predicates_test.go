@@ -1224,6 +1224,47 @@ func TestPredicatesCircleEdgeIntersectionOrdering(t *testing.T) {
 	}
 }
 
+func TestTriageSignUnnormalizedErrorBound(t *testing.T) {
+	a := Point{r3.Vector{X: math.Sqrt2, Y: 0, Z: 0}}
+	b := Point{r3.Vector{X: 0, Y: math.Sqrt2, Z: 0}}
+
+	tests := []struct {
+		name       string
+		c          Point
+		wantTriage Direction
+		wantRobust Direction
+	}{
+		{
+			// det = 3.0 * machineEpsilon64 lies between the old unit-vector bound
+			// (1.8274*eps) and the doubled bound (3.6548*eps), so triageSign must
+			// return Indeterminate and fall back safely.
+			name:       "below_doubled_bound",
+			c:          Point{r3.Vector{X: 0, Y: 0, Z: 1.5 * machineEpsilon64}},
+			wantTriage: Indeterminate,
+			wantRobust: CounterClockwise,
+		},
+		{
+			// det = 4.0 * machineEpsilon64 exceeds 3.6548*eps, so triageSign resolves
+			// the sign directly without falling back.
+			name:       "above_doubled_bound",
+			c:          Point{r3.Vector{X: 0, Y: 0, Z: 2.0 * machineEpsilon64}},
+			wantTriage: CounterClockwise,
+			wantRobust: CounterClockwise,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := triageSign(a, b, tc.c); got != tc.wantTriage {
+				t.Errorf("triageSign(%v, %v, %v) = %v, want %v", a, b, tc.c, got, tc.wantTriage)
+			}
+			if got := RobustSign(a, b, tc.c); got != tc.wantRobust {
+				t.Errorf("RobustSign(%v, %v, %v) = %v, want %v", a, b, tc.c, got, tc.wantRobust)
+			}
+		})
+	}
+}
+
 // ---------------------------------- Benchmarks ---------------------------
 
 func benchmarkPoints(n int) []Point {
