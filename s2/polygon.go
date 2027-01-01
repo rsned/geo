@@ -58,6 +58,10 @@ type Polygon struct {
 	// hasHoles tracks if this polygon has at least one hole.
 	hasHoles bool
 
+	// hasInconsistentLoopOrientations is true if PolygonFromOrientedLoops
+	// detected loops whose orientations are inconsistent with their shell/hole nesting.
+	hasInconsistentLoopOrientations bool
+
 	// numVertices keeps the running total of all of the vertices of the contained loops.
 	numVertices int
 
@@ -178,6 +182,16 @@ func PolygonFromOrientedLoops(loops []*Loop) *Polygon {
 		}
 		if containedOrigin[originLoop] != polygonContainsOrigin {
 			p.Invert()
+		}
+	}
+
+	// Verify that the original loops had consistent shell/hole orientations.
+	// Each original loop L should have been inverted if and only if it now
+	// represents a hole.
+	for _, loop := range p.Loops() {
+		if (containedOrigin[loop] != loop.ContainsOrigin()) != loop.IsHole() {
+			p.hasInconsistentLoopOrientations = true
+			break
 		}
 	}
 
@@ -467,10 +481,10 @@ func (p *Polygon) Validate() error {
 	//	return fmt.Errorf("polygon has loop pairs that cross")
 	// }
 
-	// Check whether initOriented detected inconsistent loop orientations.
-	// if p.hasInconsistentLoopOrientations {
-	// 	return fmt.Errorf("inconsistent loop orientations detected")
-	// }
+	// Check whether PolygonFromOrientedLoops detected inconsistent loop orientations.
+	if p.hasInconsistentLoopOrientations {
+		return fmt.Errorf("inconsistent loop orientations detected")
+	}
 
 	// Finally, verify the loop nesting hierarchy.
 	return p.findLoopNestingError()

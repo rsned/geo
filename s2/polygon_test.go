@@ -22,6 +22,7 @@ import (
 	"math/rand"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/golang/geo/s1"
@@ -455,6 +456,61 @@ func TestPolygonIsValidLoopNestingInvalid(t *testing.T) {
 			}
 		}
 		checkPolygonInvalid(t, "invalid nesting", loops, false, polygonSetInvalidLoopNesting)
+	}
+}
+
+func TestPolygonFromOrientedLoopsValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		loops   []string
+		wantErr string
+	}{
+		{
+			name:  "valid_single_ccw_shell",
+			loops: []string{"0:0, 0:10, 10:10, 10:0"},
+		},
+		{
+			name:  "valid_ccw_shell_with_cw_hole",
+			loops: []string{"0:0, 0:10, 10:10, 10:0", "2:2, 8:2, 8:8, 2:8"},
+		},
+		{
+			name:  "valid_ccw_shell_cw_hole_ccw_island",
+			loops: []string{"0:0, 0:10, 10:10, 10:0", "1:1, 9:1, 9:9, 1:9", "3:3, 3:7, 7:7, 7:3"},
+		},
+		{
+			name:  "valid_cw_complement_shell_with_ccw_island",
+			loops: []string{"0:0, 10:0, 10:10, 0:10", "2:2, 2:8, 8:8, 8:2"},
+		},
+		{
+			name:    "invalid_concentric_ccw_loops",
+			loops:   []string{"0:0, 0:10, 10:10, 10:0", "2:2, 2:8, 8:8, 8:2"},
+			wantErr: "inconsistent loop orientations",
+		},
+		{
+			name:    "invalid_concentric_cw_loops",
+			loops:   []string{"0:0, 10:0, 10:10, 0:10", "2:2, 8:2, 8:8, 2:8"},
+			wantErr: "inconsistent loop orientations",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			loops := make([]*Loop, len(tc.loops))
+			for i, s := range tc.loops {
+				loops[i] = LoopFromPoints(parsePoints(s))
+			}
+			poly := PolygonFromOrientedLoops(loops)
+			err := poly.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Errorf("PolygonFromOrientedLoops(%v).Validate() = %v, want nil", tc.loops, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("PolygonFromOrientedLoops(%v).Validate() = %v, want error containing %q", tc.loops, err, tc.wantErr)
+			}
+		})
 	}
 }
 
