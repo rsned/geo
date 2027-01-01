@@ -191,16 +191,6 @@ func Intersection(a0, a1, b0, b1 Point) Point {
 	if !ok {
 		pt = intersectionExact(a0, a1, b0, b1)
 	}
-
-	// Make sure the intersection point is on the correct side of the sphere.
-	// Since all vertices are unit length, and edges are less than 180 degrees,
-	// (a0 + a1) and (b0 + b1) both have positive dot product with the
-	// intersection point.  We use the sum of all vertices to make sure that the
-	// result is unchanged when the edges are swapped or reversed.
-	if pt.Dot((a0.Add(a1.Vector)).Add(b0.Add(b1.Vector))) < 0 {
-		pt = Point{pt.Mul(-1)}
-	}
-
 	return pt
 }
 
@@ -275,16 +265,12 @@ func compareEdges(a0, a1, b0, b1 Point) bool {
 	if b0.Cmp(b1.Vector) != -1 {
 		b0, b1 = b1, b0
 	}
-	return a0.Cmp(b0.Vector) == -1 || (a0 == b0 && b0.Cmp(b1.Vector) == -1)
+	return a0.Cmp(b0.Vector) == -1 || (a0 == b0 && a1.Cmp(b1.Vector) == -1)
 }
 
 // intersectionStable returns the intersection point of the edges (a0,a1) and
 // (b0,b1) if it can be computed to within an error of at most intersectionError
-// by this function.
-//
-// The intersection point is not guaranteed to have the correct sign because we
-// choose to use the longest of the two edges first. The sign is corrected by
-// Intersection.
+// by this function, with the correct sign guaranteed by intersectionStableSorted.
 func intersectionStable(a0, a1, b0, b1 Point) (Point, bool) {
 	// Sort the two edges so that (a0,a1) is longer, breaking ties in a
 	// deterministic way that does not depend on the ordering of the endpoints.
@@ -329,10 +315,16 @@ func intersectionStableSorted(a0, a1, b0, b1 Point) (Point, bool) {
 	//
 	// We save ourselves some work by scaling the result and the error bound by
 	// "distSum", since the result is normalized to be unit length anyway.
-	distSum := math.Abs(b0Dist - b1Dist)
+	// Make sure that we return the intersection point rather than its antipode.
+	// It is sufficient to ensure that (b0Dist - b1Dist) is non-negative.
+	if b0Dist < b1Dist {
+		b0Dist = -b0Dist
+		b1Dist = -b1Dist
+	}
+	distSum := b0Dist - b1Dist
 	errorSum := b0Error + b1Error
-	if distSum <= errorSum {
-		return pt, false // Error is unbounded in this case.
+	if !(distSum > errorSum) {
+		return pt, false // Error is unbounded (or NaN) in this case.
 	}
 
 	x := b1.Mul(b0Dist).Sub(b0.Mul(b1Dist))
@@ -342,30 +334,48 @@ func intersectionStableSorted(a0, a1, b0, b1 Point) (Point, bool) {
 
 	// Finally we normalize the result, compute the corresponding error, and
 	// check whether the total error is acceptable.
-
-	// TODO(rsned): C++ checks Norm2 > some small amount to prevent precision loss.
-	// xLen2 := x.Norm2()
-	// if xLen2 < math.SmallestNonzeroFloat64 {
-	//         // If x.Norm2() is less than the minimum normalized value of T, xLen might
-	//         // lose precision and the result might fail to satisfy IsUnitLength().
-	//         // TODO(rsned): Implement RobustNormalize().
-	//         return pt, false
-	// }
-
-	xLen := x.Norm()
+	xLen2 := x.Norm2()
+	if !(xLen2 >= smallestNormalFloat64) {
+		// If x.Norm2() is less than the minimum normal float64 (or NaN), xLen
+		// might lose precision and the result might fail to satisfy IsUnit().
+		return pt, false
+	}
+	xLen := math.Sqrt(xLen2)
 	maxError := intersectionError
-	if err > (float64(maxError)-tErr)*xLen {
+	if !(err <= (float64(maxError)-tErr)*xLen) {
 		return pt, false
 	}
 
 	return Point{x.Mul(1 / xLen)}, true
 }
 
+// symbolicCrossProdSorted returns the cross product of a and b after symbolic
+// perturbations, assuming a < b lexicographically and a x b == 0.
+func symbolicCrossProdSorted(a, b Point) Point {
+	if b.X != 0 || b.Y != 0 {
+		return Point{r3.Vector{X: -b.Y, Y: b.X, Z: 0}}
+	}
+	if b.Z != 0 {
+		return Point{r3.Vector{X: b.Z, Y: 0, Z: 0}}
+	}
+	if a.X != 0 || a.Y != 0 {
+		return Point{r3.Vector{X: a.Y, Y: -a.X, Z: 0}}
+	}
+	return Point{r3.Vector{X: 1, Y: 0, Z: 0}}
+}
+
+// symbolicCrossProd returns the symbolically perturbed cross product of a and b
+// scaled to be normalizable.
+func symbolicCrossProd(a, b Point) Point {
+	if a.Cmp(b.Vector) < 0 {
+		return symbolicCrossProdSorted(a, b).EnsureNormalizable()
+	}
+	return Point{symbolicCrossProdSorted(b, a).EnsureNormalizable().Mul(-1)}
+}
+
 // intersectionExact returns the intersection point of (a0, a1) and (b0, b1)
 // using precise arithmetic. Note that the result is not exact because it is
-// rounded down to float64 at the end. Also, the intersection point
-// is not guaranteed to have the correct sign (i.e., the return value may need
-// to be negated).
+// rounded to float64 at the end.
 func intersectionExact(a0, a1, b0, b1 Point) Point {
 	// Since we are using precise arithmetic, we don't need to worry about
 	// numerical stability.
@@ -378,31 +388,37 @@ func intersectionExact(a0, a1, b0, b1 Point) Point {
 	xP := aNormP.Cross(bNormP)
 
 	// The final Normalize() call is done in double precision, which creates a
-	// directional error of up to 2*unitRoundoff64. (Precise conversion and Normalize()
-	// each contribute up to unitRoundoff64 of directional error.)
-	x := xP.Vector()
+	// directional error of up to 2*unitRoundoff64.
+	if !xP.IsZero() {
+		// Make sure that we return the intersection point rather than its antipode.
+		return Point{xP.Vector().Mul(float64(RobustSign(a0, a1, b1)))}
+	}
 
-	if x == (r3.Vector{}) {
-		// The two edges are exactly collinear, but we still consider them to be
-		// "crossing" because of simulation of simplicity. Out of the four
-		// endpoints, exactly two lie in the interior of the other edge. Of
-		// those two we return the one that is lexicographically smallest.
-		x = r3.Vector{X: 10, Y: 10, Z: 10} // Greater than any valid Point
+	// The two edges are exactly collinear, but we still consider them to be
+	// "crossing" because of simulation of simplicity. Out of the four
+	// endpoints, exactly two lie in the interior of the other edge. Of
+	// those two we return the one that is lexicographically smallest.
+	aNorm := Point{aNormP.Vector()}
+	bNorm := Point{bNormP.Vector()}
+	if aNorm == (Point{}) {
+		aNorm = Point{symbolicCrossProd(a0, a1).Normalize()}
+	}
+	if bNorm == (Point{}) {
+		bNorm = Point{symbolicCrossProd(b0, b1).Normalize()}
+	}
 
-		aNorm := Point{aNormP.Vector()}
-		bNorm := Point{bNormP.Vector()}
-		if OrderedCCW(b0, a0, b1, bNorm) && a0.Cmp(x) == -1 {
-			return a0
-		}
-		if OrderedCCW(b0, a1, b1, bNorm) && a1.Cmp(x) == -1 {
-			return a1
-		}
-		if OrderedCCW(a0, b0, a1, aNorm) && b0.Cmp(x) == -1 {
-			return b0
-		}
-		if OrderedCCW(a0, b1, a1, aNorm) && b1.Cmp(x) == -1 {
-			return b1
-		}
+	x := r3.Vector{X: 10, Y: 10, Z: 10} // Greater than any valid Point
+	if OrderedCCW(b0, a0, b1, bNorm) && a0.Cmp(x) == -1 {
+		x = a0.Vector
+	}
+	if OrderedCCW(b0, a1, b1, bNorm) && a1.Cmp(x) == -1 {
+		x = a1.Vector
+	}
+	if OrderedCCW(a0, b0, a1, aNorm) && b0.Cmp(x) == -1 {
+		x = b0.Vector
+	}
+	if OrderedCCW(a0, b1, a1, aNorm) && b1.Cmp(x) == -1 {
+		x = b1.Vector
 	}
 
 	return Point{x}
@@ -445,7 +461,6 @@ func AngleContainsVertex(a, b, c Point) bool {
 
 // TODO(roberts): Differences from C++
 // func RobustCrossProd(a, b Point) Point
-// func symbolicCrossProd(a, b Point) Point
 // func exactCrossProd(a, b Point) Point
 // func SignedVertexCrossing(a, b, c, d Point) int
 // func isNormalizable(p Point) bool
