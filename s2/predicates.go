@@ -648,6 +648,11 @@ func CompareDistance(x, y Point, r s1.ChordAngle) int {
 		return sign
 	}
 
+	// Optimization for (x == y) to avoid falling back to exact arithmetic.
+	if r == 0 && x == y {
+		return 0
+	}
+
 	// Unlike with CompareDistances, it's not worth using the sin^2 method
 	// when the distance limit is near 180 degrees because the ChordAngle
 	// representation itself has has a rounding error of up to 2e-8 radians for

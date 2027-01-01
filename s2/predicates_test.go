@@ -1224,6 +1224,29 @@ func TestPredicatesCircleEdgeIntersectionOrdering(t *testing.T) {
 	}
 }
 
+func TestCompareDistanceIdenticalPointsZero(t *testing.T) {
+	p := PointFromCoords(1, 2, 3)
+	q := PointFromCoords(3, 2, 1)
+
+	tests := []struct {
+		name string
+		x, y Point
+		want int
+	}{
+		{name: "identical_unit_points", x: p, y: p, want: 0},
+		{name: "zero_vectors", x: Point{}, y: Point{}, want: 1},
+		{name: "distinct_unit_points", x: p, y: q, want: 1},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := CompareDistance(tc.x, tc.y, 0); got != tc.want {
+				t.Errorf("CompareDistance(%v, %v, 0) = %d, want %d", tc.x, tc.y, got, tc.want)
+			}
+		})
+	}
+}
+
 // ---------------------------------- Benchmarks ---------------------------
 
 func benchmarkPoints(n int) []Point {
@@ -1277,6 +1300,14 @@ func BenchmarkRobustSignNearCollinear(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		RobustSign(poA, poB, poC)
+	}
+}
+
+func BenchmarkCompareDistanceZeroSamePoint(b *testing.B) {
+	p := PointFromCoords(1, 2, 3)
+	b.ReportAllocs()
+	for b.Loop() {
+		CompareDistance(p, p, 0)
 	}
 }
 
