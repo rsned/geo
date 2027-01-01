@@ -15,6 +15,7 @@
 package s2
 
 import (
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/s1"
@@ -260,6 +261,89 @@ func TestFurthestEdgeQueryFullPolygonTarget(t *testing.T) {
 	fullQuery := NewFurthestEdgeQuery(fullPolygonIndex, NewFurthestEdgeQueryOptions().IncludeInteriors(true))
 	if got, want := fullQuery.Distance(target), s1.StraightChordAngle; got != want {
 		t.Errorf("fullQuery.Distance(%v) = %v, want %v", target, got, want)
+	}
+}
+
+func TestFurthestEdgeQueryBruteForceEquivalence(t *testing.T) {
+	center := parsePoint("12:34")
+	radius := s1.Angle(10) * s1.Degree
+	capRegion := CapFromCenterAngle(center, radius)
+
+	loopIdx := NewShapeIndex()
+	loopIdx.Add(RegularLoop(center, radius, 64))
+
+	polyIdx := NewShapeIndex()
+	polyIdx.Add(PolygonFromLoops([]*Loop{
+		RegularLoop(center, radius, 48),
+		RegularLoop(center, radius/3, 32),
+	}))
+
+	setupRNG := rand.New(rand.NewSource(1))
+	pts := make(PointVector, 64)
+	for i := range pts {
+		pts[i] = samplePointFromCap(capRegion, setupRNG)
+	}
+	ptIdx := NewShapeIndex()
+	ptIdx.Add(&pts)
+
+	tests := []struct {
+		name string
+		seed int64
+		idx  *ShapeIndex
+	}{
+		{"regular_loop", 201, loopIdx},
+		{"multi_loop_polygon", 202, polyIdx},
+		{"point_cloud", 203, ptIdx},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rng := rand.New(rand.NewSource(tc.seed))
+			opt := NewFurthestEdgeQuery(tc.idx, NewFurthestEdgeQueryOptions().MaxResults(5))
+			bf := NewFurthestEdgeQuery(tc.idx, NewFurthestEdgeQueryOptions().MaxResults(5).UseBruteForce(true))
+
+			for q := range 20 {
+				qp := samplePointFromCap(capRegion, rng)
+				target := NewMaxDistanceToPointTarget(qp)
+				got := opt.FindEdges(target)
+				want := bf.FindEdges(target)
+				if len(got) != len(want) {
+					t.Fatalf("query %d: len(FindEdges(%v)) = %d, want %d", q, qp, len(got), len(want))
+				}
+				for i := range got {
+					if got[i] != want[i] {
+						t.Errorf("query %d: FindEdges(%v)[%d] = %+v, want %+v", q, qp, i, got[i], want[i])
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFurthestEdgeQueryReset(t *testing.T) {
+	// Use >30 edges so EdgeQuery uses the indexed covering cache rather than
+	// brute force; without query.Reset(), stale cached cells miss the rebuilt index.
+	idx := NewShapeIndex()
+	idx.Add(RegularLoop(parsePoint("0:2"), s1.Angle(0.5)*s1.Degree, 64))
+
+	query := NewFurthestEdgeQuery(idx, NewFurthestEdgeQueryOptions().MaxResults(1))
+	target := NewMaxDistanceToPointTarget(parsePoint("0:0"))
+
+	before := query.FindEdges(target)
+	if len(before) != 1 || before[0].Distance().Angle().Degrees() > 3.0 {
+		t.Fatalf("before Reset(): FindEdges(0:0) = %+v, want 1 edge at distance <= 3.0 deg", before)
+	}
+
+	idx.Reset()
+	idx.Add(RegularLoop(parsePoint("0:40"), s1.Angle(5)*s1.Degree, 64))
+	query.Reset()
+
+	after := query.FindEdges(target)
+	if len(after) != 1 {
+		t.Fatalf("after Reset(): len(FindEdges(0:0)) = %d, want 1", len(after))
+	}
+	if got := after[0].Distance().Angle().Degrees(); got < 40.0 {
+		t.Errorf("after Reset(): FindEdges(0:0)[0].Distance() = %v deg, want >= 40.0 deg", got)
 	}
 }
 
