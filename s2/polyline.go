@@ -360,6 +360,17 @@ func (p Polyline) Encode(w io.Writer) error {
 }
 
 func (p Polyline) encode(e *encoder) {
+	p.encodeWithMaxVertices(e, maxEncodedVertices)
+}
+
+func (p Polyline) encodeWithMaxVertices(e *encoder, maxVertices int) {
+	if e.err != nil {
+		return
+	}
+	if len(p) > maxVertices {
+		e.err = fmt.Errorf("too many vertices (%d; max is %d)", len(p), maxVertices)
+		return
+	}
 	e.writeInt8(encodingVersion)
 	e.writeUint32(uint32(len(p)))
 	for _, v := range p {
@@ -370,8 +381,15 @@ func (p Polyline) encode(e *encoder) {
 }
 
 func (p Polyline) encodeCompressed(e *encoder, snapLevel int) {
-	if len(p) > maxEncodedVertices {
-		e.err = fmt.Errorf("too many vertices (%d; max is %d)", len(p), maxEncodedVertices)
+	p.encodeCompressedWithMaxVertices(e, snapLevel, maxEncodedVertices)
+}
+
+func (p Polyline) encodeCompressedWithMaxVertices(e *encoder, snapLevel int, maxVertices int) {
+	if e.err != nil {
+		return
+	}
+	if len(p) > maxVertices {
+		e.err = fmt.Errorf("too many vertices (%d; max is %d)", len(p), maxVertices)
 		return
 	}
 

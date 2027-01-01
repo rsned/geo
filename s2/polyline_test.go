@@ -17,6 +17,7 @@ package s2
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"math"
 	"reflect"
 	"slices"
@@ -723,6 +724,89 @@ func TestPolylineDecodeCompressedCellLevelTooHigh(t *testing.T) {
 	if err := p.Decode(bytes.NewReader(encoded)); err == nil {
 		t.Fatalf("Decode(level too high) got nil error, want non-nil")
 	}
+}
+
+func TestPolylineEncodeLimitsAndErrorPreservation(t *testing.T) {
+	pl := *PolylineFromLatLngs([]LatLng{
+		LatLngFromDegrees(0, 0),
+		LatLngFromDegrees(0, 10),
+		LatLngFromDegrees(10, 10),
+	})
+	priorErr := errors.New("prior encoder failure")
+
+	t.Run("lossless_max_vertices", func(t *testing.T) {
+		var overBuf bytes.Buffer
+		eOver := &encoder{w: &overBuf}
+		pl.encodeWithMaxVertices(eOver, 2)
+		if eOver.err == nil {
+			t.Errorf("encodeWithMaxVertices(len=%d, max=2) err = nil, want non-nil", len(pl))
+		}
+		if overBuf.Len() != 0 {
+			t.Errorf("encodeWithMaxVertices(len=%d, max=2) wrote %d bytes, want 0", len(pl), overBuf.Len())
+		}
+
+		var exactBuf bytes.Buffer
+		eExact := &encoder{w: &exactBuf}
+		pl.encodeWithMaxVertices(eExact, 3)
+		if eExact.err != nil {
+			t.Errorf("encodeWithMaxVertices(len=%d, max=3) err = %v, want nil", len(pl), eExact.err)
+		}
+		var got Polyline
+		if err := got.Decode(&exactBuf); err != nil {
+			t.Errorf("Decode(encodeWithMaxVertices(len=%d, max=3)) err = %v, want nil", len(pl), err)
+		} else if !slices.Equal(got, pl) {
+			t.Errorf("Decode(encodeWithMaxVertices(len=%d, max=3)) = %v, want %v", len(pl), got, pl)
+		}
+	})
+
+	t.Run("compressed_max_vertices", func(t *testing.T) {
+		var overBuf bytes.Buffer
+		eOver := &encoder{w: &overBuf}
+		pl.encodeCompressedWithMaxVertices(eOver, 10, 2)
+		if eOver.err == nil {
+			t.Errorf("encodeCompressedWithMaxVertices(len=%d, max=2) err = nil, want non-nil", len(pl))
+		}
+		if overBuf.Len() != 0 {
+			t.Errorf("encodeCompressedWithMaxVertices(len=%d, max=2) wrote %d bytes, want 0", len(pl), overBuf.Len())
+		}
+
+		var exactBuf bytes.Buffer
+		eExact := &encoder{w: &exactBuf}
+		pl.encodeCompressedWithMaxVertices(eExact, 10, 3)
+		if eExact.err != nil {
+			t.Errorf("encodeCompressedWithMaxVertices(len=%d, max=3) err = %v, want nil", len(pl), eExact.err)
+		}
+		var got Polyline
+		if err := got.Decode(&exactBuf); err != nil {
+			t.Errorf("Decode(encodeCompressedWithMaxVertices(len=%d, max=3)) err = %v, want nil", len(pl), err)
+		} else if len(got) != len(pl) {
+			t.Errorf("len(Decode(encodeCompressedWithMaxVertices(len=%d, max=3))) = %d, want %d", len(pl), len(got), len(pl))
+		}
+	})
+
+	t.Run("preserves_prior_encoder_error", func(t *testing.T) {
+		for _, maxVerts := range []int{2, 3} {
+			var lossBuf bytes.Buffer
+			el := &encoder{w: &lossBuf, err: priorErr}
+			pl.encodeWithMaxVertices(el, maxVerts)
+			if !errors.Is(el.err, priorErr) {
+				t.Errorf("encodeWithMaxVertices(len=%d, max=%d) with prior err got %v, want %v", len(pl), maxVerts, el.err, priorErr)
+			}
+			if lossBuf.Len() != 0 {
+				t.Errorf("encodeWithMaxVertices(len=%d, max=%d) with prior err wrote %d bytes, want 0", len(pl), maxVerts, lossBuf.Len())
+			}
+
+			var compBuf bytes.Buffer
+			ec := &encoder{w: &compBuf, err: priorErr}
+			pl.encodeCompressedWithMaxVertices(ec, 10, maxVerts)
+			if !errors.Is(ec.err, priorErr) {
+				t.Errorf("encodeCompressedWithMaxVertices(len=%d, max=%d) with prior err got %v, want %v", len(pl), maxVerts, ec.err, priorErr)
+			}
+			if compBuf.Len() != 0 {
+				t.Errorf("encodeCompressedWithMaxVertices(len=%d, max=%d) with prior err wrote %d bytes, want 0", len(pl), maxVerts, compBuf.Len())
+			}
+		}
+	})
 }
 
 func TestPolylineDecodePreservesReceiverOnError(t *testing.T) {
