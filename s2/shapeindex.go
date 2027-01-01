@@ -60,6 +60,13 @@ const (
 	// and (2) in pathological cases, many long edges close together could force
 	// subdivision to continue all the way to the leaf cell level.
 	cellSizeToLongEdgeRatio = 1.0
+
+	// minShortEdgeFraction is the minimum fraction of index entries in a cell
+	// (intersecting edges plus containing shapes) that must be short edges
+	// (not yet at their maximum level) in order to subdivide the cell further,
+	// guaranteeing linear worst-case index size (matching C++
+	// FLAGS_s2shape_index_min_short_edge_fraction).
+	minShortEdgeFraction = 0.2
 )
 
 // clippedShape represents the part of a shape that intersects a Cell.
@@ -1165,16 +1172,19 @@ func (s *ShapeIndex) makeIndexCell(p *PaddedCell, edges []*clippedEdge, t *track
 		return true
 	}
 
-	// Count the number of edges that have not reached their maximum level yet.
-	// Return false if there are too many such edges.
-	count := 0
-	for _, ce := range edges {
-		if p.Level() < ce.faceEdge.MaxLevel {
-			count++
-		}
-
-		if count > s.maxEdgesPerCell {
-			return false
+	// Continue subdividing if the proposed index cell would contain too many
+	// short edges. Increasing maxShortEdges proportionally to total edges plus
+	// containing shapes guarantees linear worst-case index size.
+	if len(edges) > s.maxEdgesPerCell {
+		maxShortEdges := max(s.maxEdgesPerCell, int(minShortEdgeFraction*float64(len(edges)+len(t.shapeIDs))))
+		count := 0
+		for _, ce := range edges {
+			if p.Level() < ce.faceEdge.MaxLevel {
+				count++
+				if count > maxShortEdges {
+					return false
+				}
+			}
 		}
 	}
 

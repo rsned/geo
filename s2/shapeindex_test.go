@@ -222,6 +222,7 @@ func quadraticValidate(t *testing.T, index *ShapeIndex) {
 		// Iterate through all the shapes, simultaneously validating the current
 		// index cell and all the skipped cells.
 		shortEdges := 0 // number of edges counted toward subdivision
+		totalEntries := 0
 		// Loop over all shape IDs rather than index.shapes, which doesn't contain removed shapes.
 		// This checks that removed shapes are not in the index.
 		for id := range index.nextID {
@@ -230,12 +231,17 @@ func quadraticValidate(t *testing.T, index *ShapeIndex) {
 				validateInterior(t, shape, skipped[j], false)
 			}
 
-			// First check that containsCenter() is set correctly.
+			// First check that containsCenter() is set correctly, and count shapes
+			// containing the cell's entry vertex (matching tracker.shapeIDs in
+			// makeIndexCell and C++ mutable_s2shape_index_test.cc).
 			var clipped *clippedShape
 			if !it.Done() {
 				clipped = it.IndexCell().findByShapeID(id)
 				containsCenter := clipped != nil && clipped.containsCenter
 				validateInterior(t, shape, it.CellID(), containsCenter)
+				if shape != nil && containsBruteForce(shape, PaddedCellFromCellID(it.CellID(), 0).EntryVertex()) {
+					totalEntries++
+				}
 			}
 			// If this shape has been removed, it should not be present at all.
 			if shape == nil {
@@ -254,15 +260,20 @@ func quadraticValidate(t *testing.T, index *ShapeIndex) {
 				if !it.Done() {
 					hasEdge := clipped != nil && clipped.containsEdge(e)
 					validateEdge(t, edge.V0, edge.V1, it.CellID(), hasEdge)
-					if hasEdge && it.CellID().Level() < maxLevelForEdge(edge) {
-						shortEdges++
+					if hasEdge {
+						totalEntries++
+						if it.CellID().Level() < maxLevelForEdge(edge) {
+							shortEdges++
+						}
 					}
 				}
 			}
 		}
 
-		if shortEdges > index.maxEdgesPerCell {
-			t.Errorf("too many edges")
+		maxShort := max(index.maxEdgesPerCell, int(minShortEdgeFraction*float64(totalEntries)))
+		if shortEdges > maxShort {
+			t.Errorf("cell %v has too many short edges: got %d, want <= %d (totalEntries=%d)",
+				it.CellID(), shortEdges, maxShort, totalEntries)
 		}
 
 		if it.Done() {
@@ -831,5 +842,89 @@ func TestTrackerSaveAndRestoreStateBefore(t *testing.T) {
 		if tr.isActive {
 			t.Errorf("after restoreStateBefore(5), isActive = true, want false")
 		}
+	})
+}
+
+func TestShapeIndexLinearSpace(t *testing.T) {
+	t.Run("overlapping_long_edges_and_short_clusters", func(t *testing.T) {
+		// Construct many overlapping long edges plus clusters of short edges along
+		// the same band. Without minShortEdgeFraction, every long edge is subdivided
+		// into every short-edge cluster (O(N^2) entries).
+		index := NewShapeIndex()
+		longEdges := &edgeVectorShape{}
+		for i := range 100 {
+			lat := float64(i) * 1e-4
+			longEdges.Add(PointFromLatLng(LatLngFromDegrees(lat, -20)), PointFromLatLng(LatLngFromDegrees(lat, 20)))
+		}
+		index.Add(longEdges)
+
+		shortEdges := &edgeVectorShape{}
+		for c := range 20 {
+			lng := -10.0 + float64(c)
+			for k := range 15 {
+				off := float64(k) * 1e-6
+				shortEdges.Add(
+					PointFromLatLng(LatLngFromDegrees(0.005+off, lng)),
+					PointFromLatLng(LatLngFromDegrees(0.005+off, lng+1e-5)),
+				)
+			}
+		}
+		index.Add(shortEdges)
+		index.Build()
+
+		totalEdgeEntries := 0
+		for it := index.Iterator(); !it.Done(); it.Next() {
+			for _, cs := range it.IndexCell().shapes {
+				totalEdgeEntries += cs.numEdges()
+			}
+		}
+		// 100 long edges + 300 short edges must all be indexed (>= 400), while
+		// minShortEdgeFraction=0.2 keeps total entries well below quadratic blowup.
+		if totalEdgeEntries < 400 || totalEdgeEntries > 5000 {
+			t.Errorf("ShapeIndex edge entries = %d, want in [400, 5000]", totalEdgeEntries)
+		}
+		quadraticValidate(t, index)
+	})
+
+	t.Run("overlapping_2d_loops_with_short_edge_cluster", func(t *testing.T) {
+		// Many overlapping 2D loops containing a cluster of 15 short edges exercise
+		// the + len(t.shapeIDs) term in maxShortEdges: without containing shapes in
+		// the denominator, the 15 short edges (> maxEdgesPerCell=10) force further
+		// subdivision that duplicates all 100 loop interiors across child cells.
+		index := NewShapeIndex()
+		center := PointFromLatLng(LatLngFromDegrees(0, 0))
+		for i := range 100 {
+			radius := s1.Angle(10.0+float64(i)*0.05) * s1.Degree
+			index.Add(RegularLoop(center, radius, 4))
+		}
+		shortEdges := &edgeVectorShape{}
+		for k := range 15 {
+			off := float64(k) * 1e-5
+			shortEdges.Add(
+				PointFromLatLng(LatLngFromDegrees(off, 0)),
+				PointFromLatLng(LatLngFromDegrees(off, 1e-4)),
+			)
+		}
+		index.Add(shortEdges)
+		index.Build()
+
+		maxCellShortEdges := 0
+		for it := index.Iterator(); !it.Done(); it.Next() {
+			shortInCell := 0
+			for _, cs := range it.IndexCell().shapes {
+				shape := index.Shape(cs.shapeID)
+				for _, e := range cs.edges {
+					if it.CellID().Level() < maxLevelForEdge(shape.Edge(e)) {
+						shortInCell++
+					}
+				}
+			}
+			maxCellShortEdges = max(maxCellShortEdges, shortInCell)
+		}
+		if maxCellShortEdges <= index.maxEdgesPerCell {
+			t.Errorf("max short edges in any cell = %d, want > %d (containing shapes should raise maxShortEdges)",
+				maxCellShortEdges, index.maxEdgesPerCell)
+		}
+		quadraticValidate(t, index)
 	})
 }
