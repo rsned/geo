@@ -15,6 +15,7 @@
 package s2
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -129,4 +130,35 @@ func TestShapeIndexRegionCellUnionBoundOneFace(t *testing.T) {
 // func TestShapeIndexRegionIntersectsShrunkenCell(t *testing.T){ }
 // func TestShapeIndexRegionIntersectsExactCell(t *testing.T){ }
 // Add VisitIntersectingShapes tests
-// Benchmarks
+
+func BenchmarkShapeIndexRegionBounds(b *testing.B) {
+	center := PointFromLatLng(LatLngFromDegrees(0, 0))
+	radius := kmToAngle(100.0)
+	for _, edges := range []int{256, 4096} {
+		b.Run(fmt.Sprintf("edges=%d", edges), func(b *testing.B) {
+			idx := NewShapeIndex()
+			idx.Add(RegularLoop(center, radius, edges))
+			idx.Build()
+			reg := idx.Region()
+
+			b.Run("method=CapBound", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					reg.CapBound()
+				}
+			})
+			b.Run("method=RectBound", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					reg.RectBound()
+				}
+			})
+			b.Run("method=CellUnionBound", func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					reg.CellUnionBound()
+				}
+			})
+		})
+	}
+}

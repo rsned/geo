@@ -15,6 +15,8 @@
 package s2
 
 import (
+	"fmt"
+	"math/rand"
 	"reflect"
 	"sort"
 	"testing"
@@ -344,3 +346,117 @@ func TestCellIndexRandomCellUnions(t *testing.T) {
 //
 // additional Iterator related parts
 // Intersections related
+
+func BenchmarkCellIndexBuild(b *testing.B) {
+	for _, n := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("cells=%d", n), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			ids := make([]CellID, n)
+			for i := range ids {
+				ids[i] = randomCellIDForLevel(rng.Intn(MaxLevel+1), rng)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				index := &CellIndex{}
+				for i, id := range ids {
+					index.Add(id, int32(i))
+				}
+				index.Build()
+			}
+		})
+	}
+}
+
+func BenchmarkCellIndexFindIntersectingCapCoverings(b *testing.B) {
+	rc := &RegionCoverer{MaxCells: 8}
+	const numQueries = 64
+	capArea := AvgAreaMetric.Value(10)
+	// Constrain indexed and query caps to a bounded region so queries reliably
+	// intersect indexed coverings (>50% hit rate) rather than missing on the globe.
+	regionCap := CapFromCenterArea(PointFromLatLng(LatLngFromDegrees(0, 0)), 50*capArea)
+
+	for _, numUnions := range []int{100, 1000} {
+		b.Run(fmt.Sprintf("unions=%d", numUnions), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			index := &CellIndex{}
+			for i := range numUnions {
+				c := CapFromCenterArea(samplePointFromCap(regionCap, rng), capArea)
+				index.AddCellUnion(rc.Covering(c), int32(i))
+			}
+			index.Build()
+
+			queries := make([]CellUnion, numQueries)
+			for i := range queries {
+				c := CapFromCenterArea(samplePointFromCap(regionCap, rng), capArea)
+				queries[i] = rc.Covering(c)
+			}
+
+			r := NewCellIndexNonEmptyRangeIterator(index)
+			contents := NewCellIndexContentsIterator(index)
+			hits := 0
+			for _, q := range queries {
+				contents.Clear()
+				found := false
+				for _, cid := range q {
+					minID := cid.RangeMin()
+					maxID := cid.RangeMax()
+					for r.Seek(minID); !r.Done() && r.StartID() <= maxID; r.Next() {
+						for contents.StartUnion(r); !contents.Done(); contents.Next() {
+							found = true
+						}
+					}
+				}
+				if found {
+					hits++
+				}
+			}
+			if hits*2 <= numQueries {
+				b.Fatalf("BenchmarkCellIndexFindIntersectingCapCoverings(unions=%d): hits = %d/%d, want > 50%%", numUnions, hits, numQueries)
+			}
+
+			b.ReportAllocs()
+			qIdx := 0
+			for b.Loop() {
+				contents.Clear()
+				for _, cid := range queries[qIdx] {
+					minID := cid.RangeMin()
+					maxID := cid.RangeMax()
+					for r.Seek(minID); !r.Done() && r.StartID() <= maxID; r.Next() {
+						for contents.StartUnion(r); !contents.Done(); contents.Next() {
+							contents.Label()
+						}
+					}
+				}
+				qIdx++
+				if qIdx == numQueries {
+					qIdx = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkCellIndexRangeSeek(b *testing.B) {
+	const numQueries = 256
+	for _, n := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("cells=%d", n), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			index := &CellIndex{}
+			for i := range n {
+				index.Add(randomCellIDForLevel(rng.Intn(MaxLevel+1), rng), int32(i))
+			}
+			index.Build()
+			targets := make([]CellID, numQueries)
+			for i := range targets {
+				targets[i] = randomCellIDForLevel(MaxLevel, rng)
+			}
+			r := NewCellIndexRangeIterator(index)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				r.Seek(targets[i&(numQueries-1)])
+				i++
+			}
+		})
+	}
+}

@@ -395,6 +395,105 @@ func benchmarkRegionCovererCovering(b *testing.B, genLabel func(n int) string, g
 	}
 }
 
+func BenchmarkRegionCovererMaxCells(b *testing.B) {
+	for _, tc := range makeBenchmarkCovererRegions() {
+		b.Run("region="+tc.name, func(b *testing.B) {
+			for _, maxCells := range []int{4, 8, 32, 128} {
+				b.Run(fmt.Sprintf("maxCells=%d", maxCells), func(b *testing.B) {
+					rc := &RegionCoverer{MinLevel: 0, MaxLevel: MaxLevel, LevelMod: 1, MaxCells: maxCells}
+					b.ReportAllocs()
+					for b.Loop() {
+						rc.Covering(tc.region)
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkRegionCovererInteriorCovering(b *testing.B) {
+	for _, tc := range makeBenchmarkCovererRegions() {
+		b.Run("region="+tc.name, func(b *testing.B) {
+			for _, maxCells := range []int{8, 32} {
+				b.Run(fmt.Sprintf("maxCells=%d", maxCells), func(b *testing.B) {
+					rc := &RegionCoverer{MinLevel: 0, MaxLevel: MaxLevel, LevelMod: 1, MaxCells: maxCells}
+					b.ReportAllocs()
+					for b.Loop() {
+						rc.InteriorCovering(tc.region)
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkRegionCovererFastCovering(b *testing.B) {
+	rc := &RegionCoverer{MinLevel: 0, MaxLevel: MaxLevel, LevelMod: 1, MaxCells: 8}
+	for _, tc := range makeBenchmarkCovererRegions() {
+		b.Run("region="+tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				rc.FastCovering(tc.region)
+			}
+		})
+	}
+}
+
+func BenchmarkRegionCovererFloodFill(b *testing.B) {
+	center := PointFromLatLng(LatLngFromDegrees(37.7749, -122.4194))
+	capReg := CapFromCenterAngle(center, kmToAngle(10.0))
+	for _, level := range []int{10, 12, 14} {
+		b.Run(fmt.Sprintf("level=%d", level), func(b *testing.B) {
+			start := cellIDFromPoint(center).Parent(level)
+			b.ReportAllocs()
+			for b.Loop() {
+				FloodFillRegionCovering(capReg, start)
+			}
+		})
+	}
+}
+
+func BenchmarkRegionCovererIsCanonical(b *testing.B) {
+	center := PointFromLatLng(LatLngFromDegrees(37.7749, -122.4194))
+	capReg := CapFromCenterAngle(center, kmToAngle(25.0))
+	for _, maxCells := range []int{8, 32, 128} {
+		b.Run(fmt.Sprintf("maxCells=%d", maxCells), func(b *testing.B) {
+			rc := &RegionCoverer{MinLevel: 0, MaxLevel: MaxLevel, LevelMod: 1, MaxCells: maxCells}
+			covering := rc.Covering(capReg)
+			b.ReportAllocs()
+			for b.Loop() {
+				rc.IsCanonical(covering)
+			}
+		})
+	}
+}
+
+func makeBenchmarkCovererRegions() []struct {
+	name   string
+	region Region
+} {
+	center := PointFromLatLng(LatLngFromDegrees(37.7749, -122.4194))
+	radius := kmToAngle(25.0)
+	loop := RegularLoop(center, radius, 256)
+	loop.index.Build()
+	polyLoop := RegularLoop(center, radius, 256)
+	polyLoop.index.Build()
+	poly := PolygonFromLoops([]*Loop{polyLoop})
+	poly.index.Build()
+	capReg := CapFromCenterAngle(center, radius)
+	rectReg := capReg.RectBound()
+
+	return []struct {
+		name   string
+		region Region
+	}{
+		{name: "Cap", region: capReg},
+		{name: "Rect", region: rectReg},
+		{name: "Loop", region: loop},
+		{name: "Polygon", region: poly},
+	}
+}
+
 // TODO(roberts): Differences from C++
 //  func TestRegionCovererAccuracy(t *testing.T) {
 //  func TestRegionCovererFastCoveringHugeFixedLevelCovering(t *testing.T) {

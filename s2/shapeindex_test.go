@@ -15,6 +15,7 @@
 package s2
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"slices"
@@ -618,6 +619,98 @@ func BenchmarkShapeIndexIteratorLocatePoint(b *testing.B) {
 	for b.Loop() {
 		it.LocatePoint(pts[i&(numQueryPoints-1)])
 		i++
+	}
+}
+
+func BenchmarkShapeIndexBuild(b *testing.B) {
+	for _, gen := range []string{"regular", "fractal", "pointCloud"} {
+		b.Run("gen="+gen, func(b *testing.B) {
+			for _, edges := range []int{64, 256, 1024, 4096, 16384} {
+				b.Run(fmt.Sprintf("edges=%d", edges), func(b *testing.B) {
+					rng := rand.New(rand.NewSource(1))
+					shapes := makeBenchmarkShapeIndexShapes(gen, edges, rng)
+					b.ReportAllocs()
+					for b.Loop() {
+						idx := NewShapeIndex()
+						for _, s := range shapes {
+							idx.Add(s)
+						}
+						idx.Build()
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkShapeIndexIteratorLocateCellID(b *testing.B) {
+	const numQueries = 256
+	center := PointFromLatLng(LatLngFromDegrees(0, 0))
+	radius := kmToAngle(100.0)
+	capBound := CapFromCenterAngle(center, radius)
+
+	for _, edges := range []int{256, 4096, 16384} {
+		b.Run(fmt.Sprintf("edges=%d", edges), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			idx := NewShapeIndex()
+			idx.Add(RegularLoop(center, radius, edges))
+			idx.Build()
+
+			ids := make([]CellID, numQueries)
+			for i := range ids {
+				ids[i] = cellIDFromPoint(samplePointFromCap(capBound, rng)).Parent(10 + i%15)
+			}
+			it := idx.Iterator()
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				it.LocateCellID(ids[i&(numQueries-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkShapeIndexIteratorScan(b *testing.B) {
+	center := PointFromLatLng(LatLngFromDegrees(0, 0))
+	radius := kmToAngle(100.0)
+
+	for _, edges := range []int{256, 4096, 16384} {
+		b.Run(fmt.Sprintf("edges=%d", edges), func(b *testing.B) {
+			idx := NewShapeIndex()
+			idx.Add(RegularLoop(center, radius, edges))
+			idx.Build()
+			it := idx.Iterator()
+			b.ReportAllocs()
+			for b.Loop() {
+				for it.Begin(); !it.Done(); it.Next() {
+					it.IndexCell()
+				}
+			}
+		})
+	}
+}
+
+func makeBenchmarkShapeIndexShapes(gen string, numEdges int, rng *rand.Rand) []Shape {
+	center := PointFromLatLng(LatLngFromDegrees(0, 0))
+	radius := kmToAngle(100.0)
+	switch gen {
+	case "regular":
+		return []Shape{RegularLoop(center, radius, numEdges)}
+	case "fractal":
+		f := newFractal()
+		f.setLevelForApproxMaxEdges(numEdges)
+		f.minLevel = f.maxLevel
+		return []Shape{f.makeLoop(randomFrameAtPoint(center, rng), radius)}
+	case "pointCloud":
+		capBound := CapFromCenterAngle(center, radius)
+		pts := make(PointVector, numEdges)
+		for i := range pts {
+			pts[i] = samplePointFromCap(capBound, rng)
+		}
+		return []Shape{&pts}
+	default:
+		panic("unknown shape index generator: " + gen)
 	}
 }
 
