@@ -100,6 +100,39 @@ func TestClosestEdgeQueryDistanceEqualToLimit(t *testing.T) {
 	if !query.IsConservativeDistanceLessOrEqual(target1, dist1) {
 		t.Errorf("query.IsConservativeDistanceLessOrEqual(%v, %v) = false, want true", target1, dist1)
 	}
+
+	// Test boundary and special limits for both IsConservativeDistanceLessOrEqual
+	// and ClosestConservativeDistanceLimit.
+	pAntipode := Point{p0.Mul(-1)}
+	targetAnti := NewMinDistanceToPointTarget(pAntipode)
+	boundaryTests := []struct {
+		name      string
+		target    *MinDistanceToPointTarget
+		limit     s1.ChordAngle
+		wantMatch bool
+	}{
+		{name: "zero_at_zero", target: target0, limit: 0, wantMatch: true},
+		{name: "straight_at_antipode", target: targetAnti, limit: s1.StraightChordAngle, wantMatch: true},
+		{name: "negative_at_zero", target: target0, limit: s1.NegativeChordAngle, wantMatch: false},
+		{name: "inf_at_antipode", target: targetAnti, limit: s1.InfChordAngle(), wantMatch: true},
+	}
+	for _, tc := range boundaryTests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := query.IsConservativeDistanceLessOrEqual(tc.target, tc.limit); got != tc.wantMatch {
+				t.Errorf("IsConservativeDistanceLessOrEqual(%v, %v) = %v, want %v", tc.target, tc.limit, got, tc.wantMatch)
+			}
+			opts := NewClosestEdgeQueryOptions()
+			opts.common.ClosestConservativeDistanceLimit(tc.limit)
+			gotEdges := NewClosestEdgeQuery(index, opts).FindEdges(tc.target)
+			wantLen := 0
+			if tc.wantMatch {
+				wantLen = 1
+			}
+			if len(gotEdges) != wantLen {
+				t.Errorf("FindEdges(ClosestConservativeDistanceLimit(%v)) returned %d edges, want %d", tc.limit, len(gotEdges), wantLen)
+			}
+		})
+	}
 }
 
 func TestClosestEdgeQueryTrueDistanceLessThanChordAngleDistance(t *testing.T) {

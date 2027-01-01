@@ -62,6 +62,77 @@ func TestFurthestEdgeQueryBasicTest(t *testing.T) {
 	}
 }
 
+func TestFurthestEdgeQueryDistanceEqualToLimit(t *testing.T) {
+	// Tests the behavior of IsDistanceGreater and
+	// IsConservativeDistanceGreaterOrEqual (and the corresponding Options) when
+	// the distance to the target equals the chosen limit or boundary values.
+	p0 := parsePoint("23:12")
+	p1 := parsePoint("47:11")
+	pAntipode := Point{p0.Mul(-1)}
+
+	index := NewShapeIndex()
+	index.Add(&PointVector{p0})
+	query := NewFurthestEdgeQuery(index, nil)
+
+	// Start with two identical points and a zero distance.
+	target0 := NewMaxDistanceToPointTarget(p0)
+	dist0 := s1.ChordAngle(0)
+	if query.IsDistanceGreater(target0, dist0) {
+		t.Errorf("query.IsDistanceGreater(%v, %v) = true, want false", target0, dist0)
+	}
+	if !query.IsDistanceGreater(target0, dist0.Predecessor()) {
+		t.Errorf("query.IsDistanceGreater(%v, %v) = false, want true", target0, dist0.Predecessor())
+	}
+	if !query.IsConservativeDistanceGreaterOrEqual(target0, dist0) {
+		t.Errorf("query.IsConservativeDistanceGreaterOrEqual(%v, %v) = false, want true", target0, dist0)
+	}
+
+	// Now try two points separated by a non-zero distance.
+	target1 := NewMaxDistanceToPointTarget(p1)
+	dist1 := ChordAngleBetweenPoints(p0, p1)
+	if query.IsDistanceGreater(target1, dist1) {
+		t.Errorf("query.IsDistanceGreater(%v, %v) = true, want false", target1, dist1)
+	}
+	if !query.IsDistanceGreater(target1, dist1.Predecessor()) {
+		t.Errorf("query.IsDistanceGreater(%v, %v) = false, want true", target1, dist1.Predecessor())
+	}
+	if !query.IsConservativeDistanceGreaterOrEqual(target1, dist1) {
+		t.Errorf("query.IsConservativeDistanceGreaterOrEqual(%v, %v) = false, want true", target1, dist1)
+	}
+
+	// Test boundary and special limits for both IsConservativeDistanceGreaterOrEqual
+	// and FurthestConservativeDistanceLimit.
+	targetAnti := NewMaxDistanceToPointTarget(pAntipode)
+	boundaryTests := []struct {
+		name      string
+		target    *MaxDistanceToPointTarget
+		limit     s1.ChordAngle
+		wantMatch bool
+	}{
+		{name: "zero_at_zero", target: target0, limit: 0, wantMatch: true},
+		{name: "straight_at_antipode", target: targetAnti, limit: s1.StraightChordAngle, wantMatch: true},
+		{name: "negative_at_zero", target: target0, limit: s1.NegativeChordAngle, wantMatch: true},
+		{name: "inf_at_antipode", target: targetAnti, limit: s1.InfChordAngle(), wantMatch: false},
+	}
+	for _, tc := range boundaryTests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := query.IsConservativeDistanceGreaterOrEqual(tc.target, tc.limit); got != tc.wantMatch {
+				t.Errorf("IsConservativeDistanceGreaterOrEqual(%v, %v) = %v, want %v", tc.target, tc.limit, got, tc.wantMatch)
+			}
+			opts := NewFurthestEdgeQueryOptions()
+			opts.common.FurthestConservativeDistanceLimit(tc.limit)
+			gotEdges := NewFurthestEdgeQuery(index, opts).FindEdges(tc.target)
+			wantLen := 0
+			if tc.wantMatch {
+				wantLen = 1
+			}
+			if len(gotEdges) != wantLen {
+				t.Errorf("FindEdges(FurthestConservativeDistanceLimit(%v)) returned %d edges, want %d", tc.limit, len(gotEdges), wantLen)
+			}
+		})
+	}
+}
+
 func TestFurthestEdgeQueryAntipodalPointInsideIndexedPolygon(t *testing.T) {
 	// Tests a target point antipodal to the interior of an indexed polygon.
 	// (The index also includes a polyline loop with no interior.)
@@ -289,6 +360,5 @@ func TestFurthestEdgeQueryPointCloudEdges(t *testing.T) {
 
 // TODO(roberts): Remaining tests to implement.
 //
-// func TestFurthestEdgeQueryDistanceEqualToLimit(t *testing.T) {}
 // func TestFurthestEdgeQueryTrueDistanceGreaterThanChordAngleDistance(t *testing.T) { }
 // func TestFurthestEdgeQueryFullLaxPolygonTarget(t *testing.T) {}
