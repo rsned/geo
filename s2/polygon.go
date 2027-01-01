@@ -584,16 +584,24 @@ func (p *Polygon) LastDescendant(k int) int {
 }
 
 // CapBound returns a bounding spherical cap.
-func (p *Polygon) CapBound() Cap { return p.bound.CapBound() }
+func (p *Polygon) CapBound() Cap { return p.RectBound().CapBound() }
 
 // RectBound returns a bounding latitude-longitude rectangle.
-func (p *Polygon) RectBound() Rect { return p.bound }
+func (p *Polygon) RectBound() Rect {
+	if p.IsEmpty() {
+		return EmptyRect()
+	}
+	return p.bound
+}
 
 // ContainsPoint reports whether the polygon contains the point.
 func (p *Polygon) ContainsPoint(point Point) bool {
+	if p.IsEmpty() {
+		return false
+	}
 	// NOTE: A bounds check slows down this function by about 50%. It is
 	// worthwhile only when it might allow us to delay building the index.
-	if !p.index.IsFresh() && !p.bound.ContainsPoint(point) {
+	if p.index != nil && !p.index.IsFresh() && !p.bound.ContainsPoint(point) {
 		return false
 	}
 
@@ -615,6 +623,9 @@ func (p *Polygon) ContainsPoint(point Point) bool {
 
 // ContainsCell reports whether the polygon contains the given cell.
 func (p *Polygon) ContainsCell(cell Cell) bool {
+	if p.IsEmpty() || p.index == nil {
+		return false
+	}
 	it := p.index.Iterator()
 	relation := it.LocateCellID(cell.ID())
 
@@ -639,6 +650,9 @@ func (p *Polygon) ContainsCell(cell Cell) bool {
 
 // IntersectsCell reports whether the polygon intersects the given cell.
 func (p *Polygon) IntersectsCell(cell Cell) bool {
+	if p.IsEmpty() || p.index == nil {
+		return false
+	}
 	it := p.index.Iterator()
 	relation := it.LocateCellID(cell.ID())
 
@@ -826,6 +840,12 @@ func (p *Polygon) privateInterface() {}
 // Specifically, it reports whether all the points in the other polygon
 // are also in this polygon.
 func (p *Polygon) Contains(o *Polygon) bool {
+	if o.IsEmpty() {
+		return true
+	}
+	if p.IsEmpty() {
+		return false
+	}
 	// If both polygons have one loop, use the more efficient Loop method.
 	// Note that Loop's Contains does its own bounding rectangle check.
 	if len(p.loops) == 1 && len(o.loops) == 1 {
@@ -869,6 +889,9 @@ func (p *Polygon) Contains(o *Polygon) bool {
 // Intersects reports whether this polygon intersects the other polygon, i.e.
 // if there is a point that is contained by both polygons.
 func (p *Polygon) Intersects(o *Polygon) bool {
+	if p.IsEmpty() || o.IsEmpty() {
+		return false
+	}
 	// If both polygons have one loop, use the more efficient Loop method.
 	// Note that Loop Intersects does its own bounding rectangle check.
 	if len(p.loops) == 1 && len(o.loops) == 1 {
@@ -1105,7 +1128,7 @@ func (p *Polygon) encodeLossless(e *encoder) {
 	}
 
 	// Encode the bound.
-	p.bound.encode(e)
+	p.RectBound().encode(e)
 }
 
 func (p *Polygon) encodeCompressed(e *encoder, snapLevel int, vertices []xyzFaceSiTi) {

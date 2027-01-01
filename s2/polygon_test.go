@@ -1531,6 +1531,62 @@ func TestPolygonDecodeAboveInitialCap(t *testing.T) {
 	}
 }
 
+func TestPolygonZeroValue(t *testing.T) {
+	zero := &Polygon{}
+	origin := PointFromLatLng(LatLngFromDegrees(0, 0))
+	originCell := CellFromPoint(origin)
+	originPoly := PolygonFromLoops([]*Loop{LoopFromPoints(parsePoints("-1:-1, -1:1, 1:1, 1:-1"))})
+	farPoly := PolygonFromLoops([]*Loop{LoopFromPoints(parsePoints("20:20, 20:30, 30:30, 30:20"))})
+
+	if got := zero.RectBound(); !got.IsEmpty() {
+		t.Errorf("(&Polygon{}).RectBound() = %v, want EmptyRect()", got)
+	}
+	if got := zero.CapBound(); !got.IsEmpty() {
+		t.Errorf("(&Polygon{}).CapBound() = %v, want EmptyCap()", got)
+	}
+	if got := zero.ContainsPoint(origin); got {
+		t.Errorf("(&Polygon{}).ContainsPoint(%v) = %t, want false", origin, got)
+	}
+	if got := zero.ContainsCell(originCell); got {
+		t.Errorf("(&Polygon{}).ContainsCell(%v) = %t, want false", originCell.ID(), got)
+	}
+	if got := zero.IntersectsCell(originCell); got {
+		t.Errorf("(&Polygon{}).IntersectsCell(%v) = %t, want false", originCell.ID(), got)
+	}
+	if got := farPoly.Contains(zero); !got {
+		t.Errorf("farPoly.Contains(&Polygon{}) = %t, want true", got)
+	}
+	if got := zero.Contains(farPoly); got {
+		t.Errorf("(&Polygon{}).Contains(farPoly) = %t, want false", got)
+	}
+	if got := zero.Contains(zero); !got {
+		t.Errorf("(&Polygon{}).Contains(&Polygon{}) = %t, want true", got)
+	}
+	if got := zero.Intersects(originPoly); got {
+		t.Errorf("(&Polygon{}).Intersects(originPoly) = %t, want false", got)
+	}
+	if got := originPoly.Intersects(zero); got {
+		t.Errorf("originPoly.Intersects(&Polygon{}) = %t, want false", got)
+	}
+	if got := zero.Intersects(FullPolygon()); got {
+		t.Errorf("(&Polygon{}).Intersects(FullPolygon()) = %t, want false", got)
+	}
+
+	var buf bytes.Buffer
+	e := &encoder{w: &buf}
+	zero.encodeLossless(e)
+	if e.err != nil {
+		t.Fatalf("(&Polygon{}).encodeLossless() = %v, want nil", e.err)
+	}
+	var decoded Polygon
+	if err := decoded.Decode(&buf); err != nil {
+		t.Fatalf("Polygon.Decode(zero lossless) = %v, want nil", err)
+	}
+	if got := decoded.RectBound(); !got.IsEmpty() {
+		t.Errorf("decoded.RectBound() = %v, want EmptyRect()", got)
+	}
+}
+
 // go test -fuzz=FuzzDecodePolygon github.com/golang/geo/s2
 func FuzzDecodePolygon(f *testing.F) {
 	for _, p := range []*Polygon{near0Polygon, near01Polygon, near30Polygon, near23Polygon, far01Polygon, far21Polygon, south0abPolygon} {
