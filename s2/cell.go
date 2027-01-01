@@ -742,17 +742,74 @@ func (c Cell) DistanceToCell(target Cell) s1.ChordAngle {
 	// If the cells intersect, the distance is zero.  We use the (u,v) ranges
 	// rather than CellID intersects so that cells that share a partial edge or
 	// corner are considered to intersect.
-	if c.face == target.face && c.uv.Intersects(target.uv) {
-		return 0
+	if c.face == target.face {
+		if c.uv.Intersects(target.uv) {
+			return 0
+		}
+		// Because a single cube face is geodesically convex (geodesics are
+		// straight lines in UV space), the shortest segment between two
+		// disjoint same-face cells must connect their facing edge(s).
+		sepU := 0
+		if c.uv.X.Hi < target.uv.X.Lo {
+			sepU = -1
+		} else if c.uv.X.Lo > target.uv.X.Hi {
+			sepU = 1
+		}
+		sepV := 0
+		if c.uv.Y.Hi < target.uv.Y.Lo {
+			sepV = -1
+		} else if c.uv.Y.Lo > target.uv.Y.Hi {
+			sepV = 1
+		}
+		minDist := s1.InfChordAngle()
+		if sepU == 0 || sepV == 0 {
+			// Single-axis separation: only 1 facing edge on each cell (4 checks vs 32).
+			var ea int
+			switch {
+			case sepU < 0:
+				ea = 1 // Right edge of c faces Left edge (3) of target
+			case sepU > 0:
+				ea = 3 // Left edge of c faces Right edge (1) of target
+			case sepV < 0:
+				ea = 2 // Top edge of c faces Bottom edge (0) of target
+			default:
+				ea = 0 // Bottom edge of c faces Top edge (2) of target
+			}
+			eb := (ea + 2) & 3
+			va0, va1 := c.Vertex(ea), c.Vertex((ea+1)&3)
+			vb0, vb1 := target.Vertex(eb), target.Vertex((eb+1)&3)
+			minDist, _ = UpdateMinDistance(va0, vb0, vb1, minDist)
+			minDist, _ = UpdateMinDistance(va1, vb0, vb1, minDist)
+			minDist, _ = UpdateMinInteriorDistance(vb0, va0, va1, minDist)
+			minDist, _ = UpdateMinInteriorDistance(vb1, va0, va1, minDist)
+			return minDist
+		}
+		// Diagonal separation: 2 adjacent facing edges on each cell (12 checks vs 32).
+		var eaStart int
+		switch {
+		case sepU < 0 && sepV < 0:
+			eaStart = 1 // edges 1, 2 (vertices 1, 2, 3)
+		case sepU > 0 && sepV < 0:
+			eaStart = 2 // edges 2, 3 (vertices 2, 3, 0)
+		case sepU > 0 && sepV > 0:
+			eaStart = 3 // edges 3, 0 (vertices 3, 0, 1)
+		default:
+			eaStart = 0 // edges 0, 1 (vertices 0, 1, 2)
+		}
+		ebStart := (eaStart + 2) & 3
+		va := [3]Point{c.Vertex(eaStart), c.Vertex((eaStart + 1) & 3), c.Vertex((eaStart + 2) & 3)}
+		vb := [3]Point{target.Vertex(ebStart), target.Vertex((ebStart + 1) & 3), target.Vertex((ebStart + 2) & 3)}
+		for i := range 3 {
+			minDist, _ = UpdateMinDistance(va[i], vb[0], vb[1], minDist)
+			minDist, _ = UpdateMinDistance(va[i], vb[1], vb[2], minDist)
+			minDist, _ = UpdateMinInteriorDistance(vb[i], va[0], va[1], minDist)
+			minDist, _ = UpdateMinInteriorDistance(vb[i], va[1], va[2], minDist)
+		}
+		return minDist
 	}
 
 	// Otherwise, the minimum distance always occurs between a vertex of one
-	// cell and an edge of the other cell (including the edge endpoints).  This
-	// represents a total of 32 possible (vertex, edge) pairs.
-	//
-	// TODO(roberts): This could be optimized to be at least 5x faster by pruning
-	// the set of possible closest vertex/edge pairs using the faces and (u,v)
-	// ranges of both cells.
+	// cell and an edge of the other cell (including the edge endpoints).
 	var va, vb [4]Point
 	for i := range 4 {
 		va[i] = c.Vertex(i)
@@ -762,7 +819,8 @@ func (c Cell) DistanceToCell(target Cell) s1.ChordAngle {
 	for i := range 4 {
 		for j := range 4 {
 			minDist, _ = UpdateMinDistance(va[i], vb[j], vb[(j+1)&3], minDist)
-			minDist, _ = UpdateMinDistance(vb[i], va[j], va[(j+1)&3], minDist)
+			// Endpoints were already checked by UpdateMinDistance above.
+			minDist, _ = UpdateMinInteriorDistance(vb[i], va[j], va[(j+1)&3], minDist)
 		}
 	}
 	return minDist
@@ -779,19 +837,29 @@ func (c Cell) MaxDistanceToCell(target Cell) s1.ChordAngle {
 		return s1.StraightChordAngle
 	}
 
-	// Otherwise, the maximum distance always occurs between a vertex of one
-	// cell and an edge of the other cell (including the edge endpoints).  This
-	// represents a total of 32 possible (vertex, edge) pairs.
-	//
-	// TODO(roberts): When the maximum distance is at most π/2, the maximum is
-	// always attained between a pair of vertices, and this could be made much
-	// faster by testing each vertex pair once rather than the current 4 times.
 	var va, vb [4]Point
 	for i := range 4 {
 		va[i] = c.Vertex(i)
 		vb[i] = target.Vertex(i)
 	}
+
+	// When all vertex-to-vertex distances are <= pi/2, the maximum distance
+	// between two convex cells is attained at a pair of vertices (16 checks vs 32
+	// full edge checks).
 	maxDist := s1.NegativeChordAngle
+	for i := range 4 {
+		for j := range 4 {
+			if d := ChordAngleBetweenPoints(va[i], vb[j]); d > maxDist {
+				maxDist = d
+			}
+		}
+	}
+	if maxDist <= s1.RightChordAngle {
+		return maxDist
+	}
+
+	// Otherwise the maximum may occur between a vertex and an edge interior;
+	// keep the vertex-pair maximum already found as the initial lower bound.
 	for i := range 4 {
 		for j := range 4 {
 			maxDist, _ = UpdateMaxDistance(va[i], vb[j], vb[(j+1)&3], maxDist)
