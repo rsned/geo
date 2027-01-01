@@ -211,6 +211,79 @@ func TestIntLatLngSnapperSnapPointWithinSnapRadius(t *testing.T) {
 	}
 }
 
+func TestCellIDSnapperSeparationBounds(t *testing.T) {
+	for level := 0; level <= MaxLevel; level++ {
+		sf := CellIDSnapperForLevel(level)
+		minSR := sf.SnapRadius()
+		if minSR <= 0 {
+			t.Errorf("CellIDSnapperForLevel(%d).SnapRadius() = %v, want > 0", level, minSR)
+			continue
+		}
+		vs := sf.MinVertexSeparation()
+		evs := sf.MinEdgeVertexSeparation()
+		minDiag := s1.Angle(MinDiagMetric.Value(level))
+
+		if vs < 0.5*minSR || vs > minSR {
+			t.Errorf("CellIDSnapperForLevel(%d).MinVertexSeparation() = %v, want in [%v, %v]", level, vs, 0.5*minSR, minSR)
+		}
+		if want := 0.565 * minDiag; evs != want {
+			t.Errorf("CellIDSnapperForLevel(%d).MinEdgeVertexSeparation() = %v, want %v", level, evs, want)
+		}
+		if evs <= 0 || evs > vs {
+			t.Errorf("CellIDSnapperForLevel(%d).MinEdgeVertexSeparation() = %v, want in (0, %v]", level, evs, vs)
+		}
+
+		// Exercise snapRadius > minSnapRadiusForLevel across medium and large radii.
+		for _, mult := range []float64{2, 10} {
+			sr := min(s1.Angle(mult)*minSR, maxSnapRadius)
+			if sr <= minSR {
+				continue
+			}
+			large := CellIDSnapper{level: level, snapRadius: sr}
+			lvs := large.MinVertexSeparation()
+			levs := large.MinEdgeVertexSeparation()
+			if lvs < 0.548*sr || lvs > sr {
+				t.Errorf("CellIDSnapper(level=%d, sr=%v).MinVertexSeparation() = %v, want in [%v, %v]", level, sr, lvs, 0.548*sr, sr)
+			}
+			minBound := max(0.397*minDiag, 0.219*sr)
+			if levs < minBound || levs > lvs {
+				t.Errorf("CellIDSnapper(level=%d, sr=%v).MinEdgeVertexSeparation() = %v, want in [%v, %v]", level, sr, levs, minBound, lvs)
+			}
+		}
+	}
+}
+
+func TestIntLatLngSnapperSeparationBounds(t *testing.T) {
+	for exp := minIntSnappingExponent; exp <= maxIntSnappingExponent; exp++ {
+		base := NewIntLatLngSnapper(exp)
+		minSR := base.SnapRadius()
+		if minSR <= 0 {
+			t.Errorf("NewIntLatLngSnapper(%d).SnapRadius() = %v, want > 0", exp, minSR)
+			continue
+		}
+		for _, mult := range []float64{1, 2, 10} {
+			sf := base
+			if mult > 1 {
+				sr := min(s1.Angle(mult)*minSR, maxSnapRadius)
+				if sr <= minSR {
+					continue
+				}
+				sf.snapRadius = sr
+			}
+			sr := sf.SnapRadius()
+			vs := sf.MinVertexSeparation()
+			evs := sf.MinEdgeVertexSeparation()
+			if vs < 0.471*sr || vs > sr {
+				t.Errorf("IntLatLngSnapper(exp=%d, sr=%v).MinVertexSeparation() = %v, want in [%v, %v]", exp, sr, vs, 0.471*sr, sr)
+			}
+			minBound := max(0.277*sf.to, 0.222*sr)
+			if evs < minBound || evs > vs {
+				t.Errorf("IntLatLngSnapper(exp=%d, sr=%v).MinEdgeVertexSeparation() = %v, want in [%v, %v]", exp, sr, evs, minBound, vs)
+			}
+		}
+	}
+}
+
 // TODO(roberts): Differences from C++:
 // bunch of helper methods for these tests:
 // func TestCellIdSnapFunctionMinVertexSeparationSnapRadiusRatio(t *testing.T) {
