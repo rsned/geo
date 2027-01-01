@@ -70,7 +70,7 @@ func RectFromPoints(pts ...Point) Rect {
 	// Point{0.2, 0.3} and getting the starting Rect of {0, 0.2}, {0, 0.3}
 	// instead of the Rect {0.2, 0.2}, {0.3, 0.3} which is not correct.
 	if len(pts) == 0 {
-		return Rect{}
+		return EmptyRect()
 	}
 
 	r := Rect{

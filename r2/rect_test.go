@@ -157,6 +157,9 @@ func TestEmptyRect(t *testing.T) {
 	if !empty.IsEmpty() {
 		t.Errorf("empty Rect should be empty: %v", empty)
 	}
+	if got := RectFromPoints(); !got.IsEmpty() || got != EmptyRect() {
+		t.Errorf("RectFromPoints() = %v, want EmptyRect() (%v)", got, EmptyRect())
+	}
 }
 
 func TestFromVariousTypes(t *testing.T) {
