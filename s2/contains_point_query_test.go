@@ -15,6 +15,8 @@
 package s2
 
 import (
+	"fmt"
+	"math/rand"
 	"reflect"
 	"testing"
 
@@ -176,3 +178,117 @@ func TestContainsPointQueryContainingShapes(t *testing.T) {
 
 // TODO(roberts): Remaining tests
 // TestContainsPointQueryVisitIncidentEdges
+
+func BenchmarkContainsPointQueryContains(b *testing.B) {
+	const numQueries = 256
+	models := []struct {
+		name  string
+		model VertexModel
+	}{
+		{name: "Open", model: VertexModelOpen},
+		{name: "SemiOpen", model: VertexModelSemiOpen},
+		{name: "Closed", model: VertexModelClosed},
+	}
+
+	for _, m := range models {
+		b.Run("model="+m.name, func(b *testing.B) {
+			for _, numShapes := range []int{1, 16, 64} {
+				b.Run(fmt.Sprintf("shapes=%d", numShapes), func(b *testing.B) {
+					for _, verts := range []int{64, 256} {
+						b.Run(fmt.Sprintf("vertices=%d", verts), func(b *testing.B) {
+							rng := rand.New(rand.NewSource(1))
+							index, centerCap, loops := makeBenchmarkContainsPointIndex(numShapes, verts, rng)
+							pts := make([]Point, numQueries)
+							for i := range pts {
+								if i%2 == 0 {
+									// Mix ~50% exact loop vertices so Open/SemiOpen/Closed
+									// vertex-model handling actually differs.
+									l := loops[i%len(loops)]
+									pts[i] = l.Vertex(i % l.NumVertices())
+								} else {
+									pts[i] = samplePointFromCap(centerCap, rng)
+								}
+							}
+							q := NewContainsPointQuery(index, m.model)
+							b.ReportAllocs()
+							i := 0
+							for b.Loop() {
+								q.Contains(pts[i])
+								i++
+								if i == numQueries {
+									i = 0
+								}
+							}
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkContainsPointQueryShapeContains(b *testing.B) {
+	const numQueries = 256
+	for _, numShapes := range []int{1, 16, 64} {
+		b.Run(fmt.Sprintf("shapes=%d", numShapes), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			index, centerCap, loops := makeBenchmarkContainsPointIndex(numShapes, 64, rng)
+			pts := make([]Point, numQueries)
+			for i := range pts {
+				pts[i] = samplePointFromCap(centerCap, rng)
+			}
+			q := NewContainsPointQuery(index, VertexModelSemiOpen)
+			b.ReportAllocs()
+			sIdx, qIdx := 0, 0
+			for b.Loop() {
+				q.ShapeContains(loops[sIdx], pts[qIdx])
+				sIdx++
+				if sIdx == numShapes {
+					sIdx = 0
+					qIdx++
+					if qIdx == numQueries {
+						qIdx = 0
+					}
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkContainsPointQueryContainingShapes(b *testing.B) {
+	const numQueries = 256
+	for _, numShapes := range []int{1, 16, 64} {
+		b.Run(fmt.Sprintf("shapes=%d", numShapes), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			index, centerCap, _ := makeBenchmarkContainsPointIndex(numShapes, 64, rng)
+			pts := make([]Point, numQueries)
+			for i := range pts {
+				pts[i] = samplePointFromCap(centerCap, rng)
+			}
+			q := NewContainsPointQuery(index, VertexModelSemiOpen)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				q.ContainingShapes(pts[i])
+				i++
+				if i == numQueries {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func makeBenchmarkContainsPointIndex(numShapes, vertsPerShape int, rng *rand.Rand) (*ShapeIndex, Cap, []*Loop) {
+	radius := kmToAngle(10.0)
+	centerCap := CapFromCenterAngle(PointFromLatLng(LatLngFromDegrees(0, 0)), radius)
+	index := NewShapeIndex()
+	loops := make([]*Loop, numShapes)
+	for i := range numShapes {
+		loop := RegularLoop(samplePointFromCap(centerCap, rng), 0.5*radius, vertsPerShape)
+		index.Add(loop)
+		loops[i] = loop
+	}
+	index.Build()
+	return index, centerCap, loops
+}

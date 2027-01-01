@@ -15,7 +15,9 @@
 package s2
 
 import (
+	"fmt"
 	"math"
+	"math/rand"
 	"reflect"
 	"testing"
 
@@ -395,4 +397,118 @@ func TestUniqueInts(t *testing.T) {
 			t.Errorf("uniqueInts(%v) = %v, want %v", test.have, got, test.want)
 		}
 	}
+}
+
+func BenchmarkCrossingEdgeQueryCrossings(b *testing.B) {
+	crossTypes := []struct {
+		name string
+		typ  CrossingType
+	}{
+		{name: "Interior", typ: CrossingTypeInterior},
+		{name: "All", typ: CrossingTypeAll},
+	}
+
+	for _, ct := range crossTypes {
+		b.Run("crossType="+ct.name, func(b *testing.B) {
+			for _, numEdges := range []int{64, 1024, 4096} {
+				b.Run(fmt.Sprintf("edges=%d", numEdges), func(b *testing.B) {
+					rng := rand.New(rand.NewSource(1))
+					index, shapes, edges := makeBenchmarkCrossingEdgeIndex(1, numEdges, rng)
+					shape := shapes[0]
+					q := NewCrossingEdgeQuery(index)
+					b.ReportAllocs()
+					i := 0
+					for b.Loop() {
+						e := edges[i]
+						q.Crossings(e.V0, e.V1, shape, ct.typ)
+						i++
+						if i == len(edges) {
+							i = 0
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkCrossingEdgeQueryCrossingsEdgeMap(b *testing.B) {
+	crossTypes := []struct {
+		name string
+		typ  CrossingType
+	}{
+		{name: "Interior", typ: CrossingTypeInterior},
+		{name: "All", typ: CrossingTypeAll},
+	}
+
+	for _, ct := range crossTypes {
+		b.Run("crossType="+ct.name, func(b *testing.B) {
+			for _, numEdges := range []int{64, 1024, 4096} {
+				b.Run(fmt.Sprintf("edges=%d", numEdges), func(b *testing.B) {
+					// Populate multiple overlapping shapes so CrossingsEdgeMap
+					// exercises multi-shape map aggregation instead of a 1-shape path.
+					rng := rand.New(rand.NewSource(1))
+					index, _, edges := makeBenchmarkCrossingEdgeIndex(4, numEdges, rng)
+					q := NewCrossingEdgeQuery(index)
+					b.ReportAllocs()
+					i := 0
+					for b.Loop() {
+						e := edges[i]
+						q.CrossingsEdgeMap(e.V0, e.V1, ct.typ)
+						i++
+						if i == len(edges) {
+							i = 0
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkCrossingEdgeQueryGetCells(b *testing.B) {
+	for _, numEdges := range []int{64, 1024, 4096} {
+		b.Run(fmt.Sprintf("edges=%d", numEdges), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			index, _, edges := makeBenchmarkCrossingEdgeIndex(1, numEdges, rng)
+			q := NewCrossingEdgeQuery(index)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				e := edges[i]
+				q.getCellsForEdge(e.V0, e.V1)
+				i++
+				if i == len(edges) {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func makeBenchmarkCrossingEdgeIndex(numShapes, totalEdges int, rng *rand.Rand) (*ShapeIndex, []Shape, []Edge) {
+	center := PointFromLatLng(LatLngFromDegrees(0, 0))
+	radius := kmToAngle(50.0)
+	vertsPerShape := max(4, totalEdges/numShapes)
+	index := NewShapeIndex()
+	shapes := make([]Shape, numShapes)
+	for i := range numShapes {
+		offsetDeg := float64(i) * 0.1 * radius.Degrees()
+		c := PointFromLatLng(LatLngFromDegrees(0, offsetDeg))
+		loop := RegularLoop(c, radius, vertsPerShape)
+		index.Add(loop)
+		shapes[i] = loop
+	}
+	index.Build()
+
+	const numQueries = 64
+	capBound := CapFromCenterAngle(center, 1.2*radius)
+	edges := make([]Edge, numQueries)
+	for i := range edges {
+		edges[i] = Edge{
+			V0: samplePointFromCap(capBound, rng),
+			V1: samplePointFromCap(capBound, rng),
+		}
+	}
+	return index, shapes, edges
 }

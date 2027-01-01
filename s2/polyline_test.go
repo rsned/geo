@@ -17,7 +17,9 @@ package s2
 import (
 	"bytes"
 	"encoding/hex"
+	"fmt"
 	"math"
+	"math/rand"
 	"reflect"
 	"slices"
 	"strings"
@@ -887,4 +889,111 @@ func FuzzDecodePolyline(f *testing.F) {
 			t.Errorf("Encode() = %v. Polyline: %v", err, p)
 		}
 	})
+}
+
+func BenchmarkPolylineIntersects(b *testing.B) {
+	for _, n := range []int{16, 64, 256, 1024} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			a := makeBenchmarkPolyline(n, 0.0, 0.5)
+			bDisjoint := makeBenchmarkPolyline(n, 2.0, 0.5)
+			bCrossing := makeBenchmarkPolyline(n, 0.0, -0.5)
+			if a.Intersects(bDisjoint) {
+				b.Fatalf("BenchmarkPolylineIntersects(vertices=%d): a.Intersects(bDisjoint) = true, want false", n)
+			}
+			if !a.Intersects(bCrossing) {
+				b.Fatalf("BenchmarkPolylineIntersects(vertices=%d): a.Intersects(bCrossing) = false, want true", n)
+			}
+
+			for _, tc := range []struct {
+				rel   string
+				other *Polyline
+			}{
+				{rel: "disjoint", other: bDisjoint},
+				{rel: "crossing", other: bCrossing},
+			} {
+				b.Run("rel="+tc.rel, func(b *testing.B) {
+					b.ReportAllocs()
+					for b.Loop() {
+						a.Intersects(tc.other)
+					}
+				})
+			}
+		})
+	}
+}
+
+func BenchmarkPolylineProject(b *testing.B) {
+	const numQueries = 64
+	for _, n := range []int{16, 64, 256, 1024} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			pl := makeBenchmarkPolyline(n, 0.0, 0.5)
+			pts := make([]Point, numQueries)
+			for i := range pts {
+				pts[i] = samplePointFromRect(pl.RectBound(), rng)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				pl.Project(pts[i])
+				i++
+				if i == numQueries {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkPolylineInterpolate(b *testing.B) {
+	for _, n := range []int{16, 64, 256, 1024} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pl := makeBenchmarkPolyline(n, 0.0, 0.5)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				pl.Interpolate(float64(i) / 100.0)
+				i++
+				if i == 100 {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkPolylineSubsampleVertices(b *testing.B) {
+	tol := kmToAngle(1.0)
+	for _, n := range []int{64, 256, 1024, 4096} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pl := makeBenchmarkPolyline(n, 0.0, 0.5)
+			b.ReportAllocs()
+			for b.Loop() {
+				pl.SubsampleVertices(tol)
+			}
+		})
+	}
+}
+
+func BenchmarkPolylineLength(b *testing.B) {
+	for _, n := range []int{64, 256, 1024, 4096} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pl := makeBenchmarkPolyline(n, 0.0, 0.5)
+			b.ReportAllocs()
+			for b.Loop() {
+				pl.Length()
+			}
+		})
+	}
+}
+
+func makeBenchmarkPolyline(n int, latOffset, amplitude float64) *Polyline {
+	pts := make([]Point, n)
+	for i := range n {
+		lng := -10.0 + 20.0*float64(i)/float64(n-1)
+		lat := latOffset + amplitude*math.Sin(float64(i)*0.25)
+		pts[i] = PointFromLatLng(LatLngFromDegrees(lat, lng))
+	}
+	pl := Polyline(pts)
+	return &pl
 }

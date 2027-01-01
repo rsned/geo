@@ -16,6 +16,7 @@
 package s2
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -458,5 +459,31 @@ func TestCostTableString(t *testing.T) {
 	want := " 0: [0.000, 1.500, ]\n 1: [2.250, 3.125, ]\n"
 	if got := table.String(); got != want {
 		t.Errorf("costTable.String() = %q, want %q", got, want)
+	}
+}
+
+func BenchmarkPolylineExactAlignmentCost(b *testing.B) {
+	for _, n := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pa := makeBenchmarkPolyline(n, 0.0, 0.5)
+			pb := makeBenchmarkPolyline(n, 0.05, 0.5)
+			b.ReportAllocs()
+			for b.Loop() {
+				ExactVertexAlignmentCost(pa, pb)
+			}
+		})
+	}
+}
+
+func BenchmarkPolylineExactAlignment(b *testing.B) {
+	for _, n := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pa := makeBenchmarkPolyline(n, 0.0, 0.5)
+			pb := makeBenchmarkPolyline(n, 0.05, 0.5)
+			b.ReportAllocs()
+			for b.Loop() {
+				ExactVertexAlignment(pa, pb)
+			}
+		})
 	}
 }
