@@ -504,6 +504,9 @@ func TestCapContainsCell(t *testing.T) {
 		if !fullCap.ContainsCell(rootCell) {
 			t.Errorf("Cap(%v).ContainsCell(%v) = %t; want = %t", fullCap, rootCell, false, true)
 		}
+		if emptyCap.ContainsCell(rootCell) {
+			t.Errorf("Cap(%v).ContainsCell(%v) = %t; want = %t", emptyCap, rootCell, true, false)
+		}
 
 		// Check intersections with the bounding caps of the leaf cells that are adjacent to
 		// cornerCell along the Hilbert curve.  Because this corner is at (u=1,v=1), the curve
@@ -564,6 +567,9 @@ func TestCapIntersectsCell(t *testing.T) {
 		// Quick check for full and empty caps.
 		if emptyCap.IntersectsCell(rootCell) {
 			t.Errorf("Cap(%v).IntersectsCell(%v) = %t; want = %t", emptyCap, rootCell, true, false)
+		}
+		if !fullCap.IntersectsCell(rootCell) {
+			t.Errorf("Cap(%v).IntersectsCell(%v) = %t; want = %t", fullCap, rootCell, false, true)
 		}
 
 		// Check intersections with the bounding caps of the leaf cells that are adjacent to

@@ -342,6 +342,12 @@ func radiusToHeight(r s1.Angle) float64 {
 
 // ContainsCell reports whether the cap contains the given cell.
 func (c Cap) ContainsCell(cell Cell) bool {
+	if c.IsEmpty() {
+		return false
+	}
+	if c.IsFull() {
+		return true
+	}
 	// If the cap does not contain all cell vertices, return false.
 	var vertices [4]Point
 	for k := range 4 {
@@ -356,6 +362,12 @@ func (c Cap) ContainsCell(cell Cell) bool {
 
 // IntersectsCell reports whether the cap intersects the cell.
 func (c Cap) IntersectsCell(cell Cell) bool {
+	if c.IsEmpty() {
+		return false
+	}
+	if c.IsFull() {
+		return true
+	}
 	// If the cap contains any cell vertex, return true.
 	var vertices [4]Point
 	for k := range 4 {
@@ -393,7 +405,7 @@ func (c Cap) intersects(cell Cell, vertices [4]Point) bool {
 	// cap intersects the interior of some edge.
 	sin2Angle := c.radius.Sin2()
 	for k := range 4 {
-		edge := cell.Edge(k).Vector
+		edge := cell.EdgeRaw(k).Vector
 		dot := c.center.Dot(edge)
 		if dot > 0 {
 			// The center is in the interior half-space defined by the edge. We do not need
