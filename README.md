@@ -1,7 +1,7 @@
 # `rsned/geo` Branch & PR Status Tracker
 
 > **Base `master`**: [`6f3754a`](https://github.com/golang/geo/commit/6f3754ae363972288f2fa2b95a830e9154d2a066) — `s2: replace C++ type names with Go type names in comments (#364)`  
-> **Fork**: [`rsned/geo`](https://github.com/rsned/geo) | **Upstream**: [`golang/geo`](https://github.com/golang/geo)  
+> **Fork**: [`rsned/geo`](https://github.com/rsned/geo) | **Upstream**: [`golang/geo`](https://github.com/golang/geo) | **Status Branch**: [`branch-status-tracker`](https://github.com/rsned/geo/tree/branch-status-tracker)  
 > **Snapshot Date**: 2027-01-01
 
 ## Summary
@@ -9,24 +9,25 @@
 | Category | Count | State |
 | :--- | ---: | :--- |
 | Merged PRs (`#351`, `#364`) | 2 | Merged into `golang/geo:master` |
-| Open PRs `<= 370` (Active Cleanup Wave) | 15 | Cleaned, split, full `/review` passed, `-race` green, pushed to `origin` — **update GitHub titles & bodies** |
-| Parked Split-Out Branches from `<= 370` | 30 | Cleaned, `-race` green, pushed to `origin` for safekeeping — **no PRs opened yet** |
-| Open PRs `> 370` | 23 | Pushed to `origin` — **pending strict `/review` + split + description pass** |
-| Unopened Feature / Perf / CI Branches | 21 | Pushed to `origin` for safekeeping — **no PRs opened yet** |
-| **Total Non-`master` Branches in Fork** | **89** | All backed up on `origin` (`github.com/rsned/geo`) |
+| Open PRs `<= 370` | 15 | Cleaned, split, `/review`ed, `-race` green, pushed — **update GitHub titles & bodies** |
+| Open PRs `> 370` | 23 | Cleaned, split, `/review`ed, `-race` green, pushed — **update GitHub titles & bodies** |
+| Parked Split / Prereq Branches (from `<= 370`) | 30 | Cleaned, `-race` green, pushed to `origin` — **no PRs opened yet** |
+| Parked Split / Prereq Branches (from `> 370`) | 22 | Cleaned, `-race` green, pushed to `origin` — **no PRs opened yet** |
+| Unopened Feature / Perf / CI Branches | 21 | Saved on `origin` — **pending strict `/review` before opening PRs** |
+| **Total Non-`master` Work Branches in Fork** | **111** | All synced 1:1 with `origin` (`github.com/rsned/geo`) |
 
 ## Holiday Workflow Checklist
 
-1. **Update GitHub PR titles and bodies** for the 15 cleaned PRs `<= 370` using Section 1 below (GitHub does not auto-sync PR titles/descriptions on force-push).
-2. **Land `#352`–`#370`** (hold off on opening any new PRs until `<= 370` is reviewed/merged).
-3. **Run the same strict `/review` + split + commit-description pass on Open PRs `> 370`** (`#371`–`#394`).
-4. **Promote parked split branches** (Section 2) and **unopened Phase 4/5 branches** (Section 4) in small batches once open PRs drain.
+1. **Update GitHub PR titles and bodies** for all **38 cleaned open PRs** (`#352`–`#394`) using Sections 1 & 2 below (GitHub does not auto-sync PR titles/descriptions on force-push).
+2. **Land `#352`–`#370` first**, then **`#371`–`#394`** (hold off on opening any new PRs until existing ones drain).
+3. **Recommended `EdgeQuery` landing order**: `#360` + parked `fix-distance-targets-chordangle-math` + parked `fix-edge-query-conservative-limits` -> `#377` (pure unboxing) -> `#372` / `#385` / `#392`.
+4. **Promote parked split branches** (Sections 3 & 4) in small batches, then run strict `/review` on the unopened Phase 2D/4/5 branches (Section 5).
 
 ---
 
 ## 1. Open PRs `<= 370` — Cleaned, `/review`ed & Pushed (15 PRs)
 
-All 15 branches below are rebased cleanly onto `master` (`6f3754a`), verified with `gofmt -s`, `go vet ./...`, `go test -race ./...` (plus `-benchtime=1x` on `#365`–`#367`), and passed full `/review` (correctness, Go readability, unit-test integrity, commit-message conventions, and small-PR scoping).
+All 15 branches are rebased cleanly onto `master` (`6f3754a`), verified with `gofmt -s`, `go vet ./...`, `go test -race ./...` (plus `-benchtime=1x` on `#365`–`#367`), and passed full `/review`.
 
 | PR | Branch | SHA | Commits | Diffstat | Updated Title | Status / Split Notes |
 | :--- | :--- | :--- | ---: | :--- | :--- | :--- |
@@ -46,9 +47,10 @@ All 15 branches below are rebased cleanly onto `master` (`6f3754a`), verified wi
 | [#369](https://github.com/golang/geo/pull/369) | [`fix-shapeindex-race-and-dos`](https://github.com/rsned/geo/tree/fix-shapeindex-race-and-dos) | `cc6a056` | 1 | 2 files changed, 103 insertions(+), 8 deletions(-) | `s2: skip redundant update pass and defer unlock in ShapeIndex` | Narrowed to `maybeApplyUpdates` + `defer Unlock`; 1 slice parked |
 | [#370](https://github.com/golang/geo/pull/370) | [`fix-coverer-crossing-intersect`](https://github.com/rsned/geo/tree/fix-coverer-crossing-intersect) | `2d9d878` | 1 | 2 files changed, 148 insertions(+), 4 deletions(-) | `s2: fix option loss and RangeMin search in normalizeCovering` | Narrowed to `normalizeCovering`; 2 slices parked |
 
-### Updated Titles & Bodies for PRs `<= 370` (Copy-Paste to GitHub)
+### Updated Titles & Bodies (1. Open PRs `<= 370`)
 
-#### PR #352 — `fix-loop-area-kahan` (`e880e4a`)
+<details>
+<summary><strong>PR #352 — <code>fix-loop-area-kahan</code></strong> (<code>e880e4a</code>) — s2: use Kahan summation and Remainder in Loop.Area</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/352
 - **Branch**: [`fix-loop-area-kahan`](https://github.com/rsned/geo/tree/fix-loop-area-kahan) (base: `master` (`6f3754a`), 2 files changed, 141 insertions(+), 12 deletions(-))
@@ -67,8 +69,10 @@ Switch surface-integral accumulation to branchless Kahan summation, reduce
 the signed area modulo 4*pi with math.Remainder before shifting into
 [0, 4*pi], and canonicalize -0.0 to +0.0.
 ```
+</details>
 
-#### PR #353 — `fix-precisevector-intersections` (`d9c2fd8`)
+<details>
+<summary><strong>PR #353 — <code>fix-precisevector-intersections</code></strong> (<code>d9c2fd8</code>) — r3: scale exponents in PreciseVector.Vector to avoid underflow</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/353
 - **Branch**: [`fix-precisevector-intersections`](https://github.com/rsned/geo/tree/fix-precisevector-intersections) (base: `master` (`6f3754a`), 2 files changed, 276 insertions(+), 6 deletions(-))
@@ -86,8 +90,10 @@ Scale non-zero finite components relative to the maximum exponent without
 mutating the receiver, while preserving a direct fast path for normal-range
 components and keeping Inf components intact.
 ```
+</details>
 
-#### PR #357 — `fix-loop-polygon-validate` (`1ea041e`)
+<details>
+<summary><strong>PR #357 — <code>fix-loop-polygon-validate</code></strong> (<code>1ea041e</code>) — s2: enable crossing and self-intersection checks in Loop and Polygon</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/357
 - **Branch**: [`fix-loop-polygon-validate`](https://github.com/rsned/geo/tree/fix-loop-polygon-validate) (base: stacked on `fix-loop-encode-decode-fuzzed-test` (`daa20fc`), 7 files changed, 493 insertions(+), 36 deletions(-))
@@ -109,8 +115,10 @@ self-intersection validation from Loop.Validate and Polygon.Validate.
 
 Includes prerequisite commit fixing TestLoopEncodeDecodeFuzzed so Loop roundtrip tests pass once Loop.Validate checks self-intersections.
 ```
+</details>
 
-#### PR #358 — `fix-chordangle-coords-math` (`78e3912`)
+<details>
+<summary><strong>PR #358 — <code>fix-chordangle-coords-math</code></strong> (<code>78e3912</code>) — s1: fix ChordAngle.Sub cancellation and MaxAngleError factor</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/358
 - **Branch**: [`fix-chordangle-coords-math`](https://github.com/rsned/geo/tree/fix-chordangle-coords-math) (base: `master` (`6f3754a`), 2 files changed, 58 insertions(+), 2 deletions(-))
@@ -128,8 +136,10 @@ using 1.0 instead of 1.5 times machine epsilon.
 Compute the difference as (max(0, sqrt(x) - sqrt(y)))^2 and update
 MaxAngleError to return 1.5 * machineEpsilon64 * float64(c).
 ```
+</details>
 
-#### PR #359 — `fix-lexicon-polyline-alignment` (`3b16a38`)
+<details>
+<summary><strong>PR #359 — <code>fix-lexicon-polyline-alignment</code></strong> (<code>3b16a38</code>) — s2: fix sequenceLexicon hash collisions and idSetLexicon singleton dedup</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/359
 - **Branch**: [`fix-lexicon-polyline-alignment`](https://github.com/rsned/geo/tree/fix-lexicon-polyline-alignment) (base: `master` (`6f3754a`), 2 files changed, 91 insertions(+), 17 deletions(-))
@@ -153,8 +163,10 @@ as -1) instead of the element itself. Re-checking len(set) == 1 after
 deduplication returns the singleton ID directly without allocating a
 sequence entry.
 ```
+</details>
 
-#### PR #360 — `fix-edge-query-correctness` (`9694e05`)
+<details>
+<summary><strong>PR #360 — <code>fix-edge-query-correctness</code></strong> (<code>9694e05</code>) — s2: fix inverted avoidDuplicates check in EdgeQuery.maybeAddResult</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/360
 - **Branch**: [`fix-edge-query-correctness`](https://github.com/rsned/geo/tree/fix-edge-query-correctness) (base: `master` (`6f3754a`), 3 files changed, 189 insertions(+), 2 deletions(-))
@@ -174,8 +186,10 @@ Invert the lookup to skip only edges already present in testedEdges and
 record each newly visited (shapeID, edgeID) pair so duplicate edges are
 filtered without dropping valid matches.
 ```
+</details>
 
-#### PR #361 — `fix-edge-distances-tessellator` (`750154b`)
+<details>
+<summary><strong>PR #361 — <code>fix-edge-distances-tessellator</code></strong> (<code>750154b</code>) — s2: add exact and symbolic fallbacks to Point.PointCross</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/361
 - **Branch**: [`fix-edge-distances-tessellator`](https://github.com/rsned/geo/tree/fix-edge-distances-tessellator) (base: `master` (`6f3754a`), 2 files changed, 212 insertions(+), 8 deletions(-))
@@ -198,8 +212,10 @@ inputs, and apply symbolic perturbation (with a direct fast path for exact
 antipodes) when the exact cross product is zero. Non-finite inputs are
 guarded before exact arithmetic to avoid big.Float panics.
 ```
+</details>
 
-#### PR #362 — `fix-decode-dos-hardening` (`0b4b241`)
+<details>
+<summary><strong>PR #362 — <code>fix-decode-dos-hardening</code></strong> (<code>0b4b241</code>) — s2: enforce vertex budget and loop invariants in Polygon.Decode</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/362
 - **Branch**: [`fix-decode-dos-hardening`](https://github.com/rsned/geo/tree/fix-decode-dos-hardening) (base: `master` (`6f3754a`), 3 files changed, 465 insertions(+), 7 deletions(-))
@@ -220,8 +236,10 @@ lossless and compressed Polygon decoding, strip empty and 0-vertex loops,
 validate preorder loop depth transitions, and recompute hasHoles from the
 decoded loop depths.
 ```
+</details>
 
-#### PR #363 — `fix-loop-area-and-snappers` (`b063e82`)
+<details>
+<summary><strong>PR #363 — <code>fix-loop-area-and-snappers</code></strong> (<code>b063e82</code>) — s2: initialize default snap radius in NewCellIDSnapper</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/363
 - **Branch**: [`fix-loop-area-and-snappers`](https://github.com/rsned/geo/tree/fix-loop-area-and-snappers) (base: `master` (`6f3754a`), 2 files changed, 25 insertions(+), 4 deletions(-))
@@ -240,8 +258,10 @@ Delegate NewCellIDSnapper to CellIDSnapperForLevel(MaxLevel) so the
 default snapper initializes the minimum snap radius for leaf cells,
 matching C++ S2CellIdSnapFunction.
 ```
+</details>
 
-#### PR #365 — `bench-phase2a-primitives` (`b4068e5`)
+<details>
+<summary><strong>PR #365 — <code>bench-phase2a-primitives</code></strong> (<code>b4068e5</code>) — r3, s1: add core math benchmarks</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/365
 - **Branch**: [`bench-phase2a-primitives`](https://github.com/rsned/geo/tree/bench-phase2a-primitives) (base: `master` (`6f3754a`), 4 files changed, 377 insertions(+), 2 deletions(-))
@@ -259,8 +279,10 @@ across unit and near-underflow scales, s1 angle conversions and
 normalization, chord-angle operations across small, medium, and near-pi
 ranges, and normal and inverted circular intervals.
 ```
+</details>
 
-#### PR #366 — `bench-phase2b-predicates-codecs` (`2b00fbf`)
+<details>
+<summary><strong>PR #366 — <code>bench-phase2b-predicates-codecs</code></strong> (<code>2b00fbf</code>) — s2: add geometric predicate benchmarks</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/366
 - **Branch**: [`bench-phase2b-predicates-codecs`](https://github.com/rsned/geo/tree/bench-phase2b-predicates-codecs) (base: `master` (`6f3754a`), 1 file changed, 379 insertions(+))
@@ -280,8 +302,10 @@ explicit tier assertions so orientation, distance-comparison, dot-product
 sign, and circle-edge ordering benchmarks isolate their intended precision
 tier accurately.
 ```
+</details>
 
-#### PR #367 — `bench-phase2c-shapes-queries` (`3d2e2fd`)
+<details>
+<summary><strong>PR #367 — <code>bench-phase2c-shapes-queries</code></strong> (<code>3d2e2fd</code>) — s2: add Loop, Polygon, and LaxPolygon benchmarks</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/367
 - **Branch**: [`bench-phase2c-shapes-queries`](https://github.com/rsned/geo/tree/bench-phase2c-shapes-queries) (base: `master` (`6f3754a`), 3 files changed, 777 insertions(+), 1 deletion(-))
@@ -301,8 +325,10 @@ complement queries; and lax polygon construction and edge/chain accessors.
 Multi-loop polygon fixtures validate loop nesting during setup and pre-build
 both polygon and per-loop ShapeIndexes before entering the timed loop.
 ```
+</details>
 
-#### PR #368 — `fix-predicates-precision` (`20fab85`)
+<details>
+<summary><strong>PR #368 — <code>fix-predicates-precision</code></strong> (<code>20fab85</code>) — s2: guard predicates and EdgeCrosser against non-finite inputs</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/368
 - **Branch**: [`fix-predicates-precision`](https://github.com/rsned/geo/tree/fix-predicates-precision) (base: `master` (`6f3754a`), 5 files changed, 286 insertions(+), 20 deletions(-))
@@ -326,8 +352,10 @@ results, and check for non-finite inputs before exact arithmetic,
 shared-vertex crossing checks, or OrderedCCW so predicates return
 consistent fallback results without panicking.
 ```
+</details>
 
-#### PR #369 — `fix-shapeindex-race-and-dos` (`cc6a056`)
+<details>
+<summary><strong>PR #369 — <code>fix-shapeindex-race-and-dos</code></strong> (<code>cc6a056</code>) — s2: skip redundant update pass and defer unlock in ShapeIndex</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/369
 - **Branch**: [`fix-shapeindex-race-and-dos`](https://github.com/rsned/geo/tree/fix-shapeindex-race-and-dos) (base: `master` (`6f3754a`), 2 files changed, 103 insertions(+), 8 deletions(-))
@@ -347,8 +375,10 @@ Recheck the index freshness after acquiring the mutex so pending updates
 are applied once per modification cycle, and defer releasing the mutex
 so a panic during index construction cannot deadlock subsequent callers.
 ```
+</details>
 
-#### PR #370 — `fix-coverer-crossing-intersect` (`2d9d878`)
+<details>
+<summary><strong>PR #370 — <code>fix-coverer-crossing-intersect</code></strong> (<code>2d9d878</code>) — s2: fix option loss and RangeMin search in normalizeCovering</summary>
 
 - **PR URL**: https://github.com/golang/geo/pull/370
 - **Branch**: [`fix-coverer-crossing-intersect`](https://github.com/rsned/geo/tree/fix-coverer-crossing-intersect) (base: `master` (`6f3754a`), 2 files changed, 148 insertions(+), 4 deletions(-))
@@ -370,47 +400,701 @@ Recompute the fallback covering using a normalized union and the
 coverer's configured options, and include lower-boundary descendants
 safely when replacing descendants with their ancestor.
 ```
+</details>
 
 ---
 
-## 2. Parked Split-Out Branches from `<= 370` (30 Branches — Saved on Fork, No PRs Yet)
+## 2. Open PRs `> 370` — Cleaned, `/review`ed & Pushed (23 PRs)
 
-Every slice split out of `#353`–`#370` was cleaned, fixed, `-race` verified, and pushed to `origin` (`rsned/geo`) for safekeeping. Do not open PRs for these until `<= 370` is sorted out.
+All 23 branches are rebased cleanly onto `master` (`6f3754a`), verified with `gofmt -s`, `go vet ./...`, `go test -race ./...` (plus 2s active fuzzing on `#384` and `GOARCH=arm64` build on `#394`), and passed full `/review` + polish.
+
+| PR | Branch | SHA | Commits | Diffstat | Updated Title | Status / Split Notes |
+| :--- | :--- | :--- | ---: | :--- | :--- | :--- |
+| [#371](https://github.com/golang/geo/pull/371) | [`fix-cap-rect-cell-bounds`](https://github.com/rsned/geo/tree/fix-cap-rect-cell-bounds) | `c1d7716` | 1 | 2 files changed, 98 insertions(+), 7 deletions(-) | `s2: fix Cap ApproxEqual, InteriorIntersects, AddCap, and validation` | Narrowed to `Cap` fixes; 5 slices parked |
+| [#372](https://github.com/golang/geo/pull/372) | [`phase4-perf-edgequery-loop-polygon`](https://github.com/rsned/geo/tree/phase4-perf-edgequery-loop-polygon) | `7142933` | 1 | 4 files changed, 289 insertions(+), 68 deletions(-) | `s2: replace EdgeQuery pointer heap with value min-heap` | Narrowed to `EdgeQuery` value heap; 2 slices parked |
+| [#373](https://github.com/golang/geo/pull/373) | [`phase4-perf-cellunion`](https://github.com/rsned/geo/tree/phase4-perf-cellunion) | `333c118` | 1 | 2 files changed, 388 insertions(+), 11 deletions(-) | `s2: optimize CellUnion sorting, search, and ContainsPoint` | Clean single PR; fixed benchmark collapse & tests |
+| [#374](https://github.com/golang/geo/pull/374) | [`phase4-perf-cellid-cap-edgecrosser`](https://github.com/rsned/geo/tree/phase4-perf-cellid-cap-edgecrosser) | `49f7584` | 1 | 2 files changed, 99 insertions(+), 35 deletions(-) | `s2: cache cross product and defer tangents in EdgeCrosser` | Narrowed to `EdgeCrosser`; 2 slices parked |
+| [#375](https://github.com/golang/geo/pull/375) | [`perf-shapeindex-iterator-and-locate`](https://github.com/rsned/geo/tree/perf-shapeindex-iterator-and-locate) | `5422b6c` | 1 | 2 files changed, 292 insertions(+), 37 deletions(-) | `s2: replace ShapeIndex cellMap with parallel slices and inline iterators` | Clean single PR; removed `-gcflags='-N -l'` brittle test |
+| [#376](https://github.com/golang/geo/pull/376) | [`promote-fractal`](https://github.com/rsned/geo/tree/promote-fractal) | `23f3a8f` | 1 | 5 files changed, 694 insertions(+), 353 deletions(-) | `s2: promote Fractal generator to exported API` | Clean single PR; `math/rand/v2`, safe zero value, deleted `_test.go` duplicate |
+| [#377](https://github.com/golang/geo/pull/377) | [`perf-edgequery-unbox-distance`](https://github.com/rsned/geo/tree/perf-edgequery-unbox-distance) | `fd9225e` | 1 | 7 files changed, 290 insertions(+), 153 deletions(-) | `s2: replace EdgeQuery distance interface with unboxed value struct` | Clean pure-unboxing PR (zero overlap with distance-math fix) |
+| [#379](https://github.com/golang/geo/pull/379) | [`fix-shapes-and-iterators`](https://github.com/rsned/geo/tree/fix-shapes-and-iterators) | `0467e05` | 1 | 6 files changed, 64 insertions(+), 3 deletions(-) | `s2: fix LaxLoop, PointVector, and LaxPolygon Shape bugs` | Narrowed to `LaxLoop`/`PointVector`/`LaxPolygon`; 3 slices parked |
+| [#380](https://github.com/golang/geo/pull/380) | [`phase3-shapeindex-region`](https://github.com/rsned/geo/tree/phase3-shapeindex-region) | `27c2309` | 1 | 3 files changed, 497 insertions(+), 34 deletions(-) | `s2: implement ShapeIndexRegion Region methods without shared iterator` | Clean single PR; stack-allocated iterator + 0D/FullLoop coverage |
+| [#381](https://github.com/golang/geo/pull/381) | [`phase3-random-seed-harness`](https://github.com/rsned/geo/tree/phase3-random-seed-harness) | `1274d32` | 1 | 5 files changed, 234 insertions(+), 44 deletions(-) | `s2: wire --s2_random_seed in TestMain and fix unseeded test RNGs` | Narrowed to seed wiring + RNG fixes; AST guardrail parked |
+| [#382](https://github.com/golang/geo/pull/382) | [`phase3-coverage-loop-polygon-region`](https://github.com/rsned/geo/tree/phase3-coverage-loop-polygon-region) | `e6db819` | 1 | 2 files changed, 528 insertions(+) | `s2: add Region, Shape, Invert, and Validate tests for Loop and Polygon` | Clean single PR in canonical `loop_test.go`/`polygon_test.go`; parked empty `Cap.CellUnionBound` fix |
+| [#383](https://github.com/golang/geo/pull/383) | [`phase3-coverage-parity`](https://github.com/rsned/geo/tree/phase3-coverage-parity) | `4fab85a` | 1 | 2 files changed, 327 insertions(+) | `s2: skip MinCellUnionTarget stubs and test distance targets` | Narrowed to `MinCellUnionTarget` skips + distance targets; 4 slices parked |
+| [#384](https://github.com/golang/geo/pull/384) | [`phase3-fuzz-suite`](https://github.com/rsned/geo/tree/phase3-fuzz-suite) | `6f1246f` | 1 | 1 file changed, 307 insertions(+) | `s2: add fuzz targets for Cap, Rect, Loop, and point compression codecs` | Narrowed to codec fuzzers (2s active fuzzing green on `master`); geometry fuzzers parked |
+| [#385](https://github.com/golang/geo/pull/385) | [`perf-edgequery-maxresults-pruning`](https://github.com/rsned/geo/tree/perf-edgequery-maxresults-pruning) | `6f00f19` | 1 | 2 files changed, 642 insertions(+), 12 deletions(-) | `s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1` | Clean single PR; fixed negative-`MaxError` guard + behavioral tests |
+| [#386](https://github.com/golang/geo/pull/386) | [`fix-cell-distance-to-edge-flake`](https://github.com/rsned/geo/tree/fix-cell-distance-to-edge-flake) | `03172a3` | 1 | 1 file changed, 33 insertions(+), 5 deletions(-) | `s2: fix TestCellDistanceToEdge near-Pi tolerance flake` | Clean single PR; moved `Fixes #120` to footer + literal oracle |
+| [#387](https://github.com/golang/geo/pull/387) | [`phase4-perf-encode-zero-reflection`](https://github.com/rsned/geo/tree/phase4-perf-encode-zero-reflection) | `e11f93a` | 1 | 2 files changed, 576 insertions(+), 33 deletions(-) | `s2: eliminate encoding/binary reflection in encoder and decoder` | Clean single PR; full edge/EOF/ByteWriter tests + `readFloat64` fix noted |
+| [#388](https://github.com/golang/geo/pull/388) | [`phase4-perf-regioncoverer-and-cell-distance`](https://github.com/rsned/geo/tree/phase4-perf-regioncoverer-and-cell-distance) | `bbe1158` | 1 | 2 files changed, 203 insertions(+), 51 deletions(-) | `s2: eliminate redundant covering passes and heap boxing in RegionCoverer` | Narrowed to `RegionCoverer` + heap tests; `Cell` distance parked |
+| [#389](https://github.com/golang/geo/pull/389) | [`promote-edge-vector-shape`](https://github.com/rsned/geo/tree/promote-edge-vector-shape) | `b22e563` | 1 | 3 files changed, 277 insertions(+), 101 deletions(-) | `s2: export EdgeVectorShape` | Clean single PR; `slices.Clone` + focused tests |
+| [#390](https://github.com/golang/geo/pull/390) | [`promote-s2textformat`](https://github.com/rsned/geo/tree/promote-s2textformat) | `55a37da` | 2 | 4 files changed, 1151 insertions(+) | `s2/s2textformat: add exported geometry text parser and formatter` | 2 commits (`ShapeIndex.NumShapeIDs` prereq + `s2textformat`); fixed `nil`-shape DoS, `LaxLoop`, `,`/`-10:0` bugs |
+| [#391](https://github.com/golang/geo/pull/391) | [`phase5-polyline-simplifier`](https://github.com/rsned/geo/tree/phase5-polyline-simplifier) | `86644e7` | 1 | 2 files changed, 1522 insertions(+) | `s2: add PolylineSimplifier` | Clean single PR; fixed all obtuse-disc/antipode/exact-pi bugs |
+| [#392](https://github.com/golang/geo/pull/392) | [`phase5-hausdorff-distance-query`](https://github.com/rsned/geo/tree/phase5-hausdorff-distance-query) | `884162a` | 2 | 5 files changed, 896 insertions(+), 4 deletions(-) | `s2: add HausdorffDistanceQuery` | 2 commits (`EdgeQuery` prereq + `HausdorffDistanceQuery`); safe zero-value options |
+| [#393](https://github.com/golang/geo/pull/393) | [`docs-update-parity-status`](https://github.com/rsned/geo/tree/docs-update-parity-status) | `649fd08` | 1 | 1 file changed, 15 insertions(+), 13 deletions(-) | `docs: update README.md C++ parity status table to match master` | Clean single PR; verified every row against `master` |
+| [#394](https://github.com/golang/geo/pull/394) | [`perf-cap-and-cell-distance`](https://github.com/rsned/geo/tree/perf-cap-and-cell-distance) | `85ec4b2` | 1 | 2 files changed, 101 insertions(+), 58 deletions(-) | `s2: optimize Cell.Vertex, Cell.VertexRaw, and Cell point distances` | Narrowed to `Cell.Vertex`/`Distance` (`Cap` already in `perf-cap-cell-predicates`); ARM64 FMA guard + `k & 3` |
+
+### Updated Titles & Bodies (2. Open PRs `> 370`)
+
+<details>
+<summary><strong>PR #371 — <code>fix-cap-rect-cell-bounds</code></strong> (<code>c1d7716</code>) — s2: fix Cap ApproxEqual, InteriorIntersects, AddCap, and validation</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/371
+- **Branch**: [`fix-cap-rect-cell-bounds`](https://github.com/rsned/geo/tree/fix-cap-rect-cell-bounds) (base: `master` (`6f3754a`), 2 files changed, 98 insertions(+), 7 deletions(-))
+- **Previous GitHub Title**: ~~`Fix Cap, Rect, RectBounder, LatLng, Cell, and CellID bounds and validation bugs`~~
+- **Updated PR Title**: `s2: fix Cap ApproxEqual, InteriorIntersects, AddCap, and validation`
+
+**Updated PR Body:**
+
+```text
+Fix several boundary and validation bugs in spherical cap operations:
+
+- Hemispheres and other large caps were falsely treated as approximately
+  full in ApproxEqual because the full-cap threshold compared squared
+  chord lengths against 2 instead of StraightChordAngle (4). Compare
+  against StraightChordAngle.
+- InteriorIntersects returned false negatives for antipodal centers with
+  full caps or pairs whose angular radii sum to more than 180 degrees,
+  because ChordAngle.Add clamps at StraightChordAngle and loses small
+  radii in floating-point addition. Short-circuit full caps and radius
+  sums exceeding StraightChordAngle.
+- AddCap could fail to contain the added cap when point-distance and
+  chord-angle summation rounding errors compounded beyond its 1 * eps
+  margin. Increase the rounding margin to 4.02 * eps per the reference
+  error analysis.
+- Caps with -Inf radii passed IsValid (and Decode, which delegates to
+  IsValid), while negative height or area inputs produced arbitrary
+  negative radii instead of NegativeChordAngle. Reject -Inf in IsValid
+  and canonicalize negative height and area inputs to NegativeChordAngle
+  so empty caps construct and roundtrip consistently.
+```
+</details>
+
+<details>
+<summary><strong>PR #372 — <code>phase4-perf-edgequery-loop-polygon</code></strong> (<code>7142933</code>) — s2: replace EdgeQuery pointer heap with value min-heap</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/372
+- **Branch**: [`phase4-perf-edgequery-loop-polygon`](https://github.com/rsned/geo/tree/phase4-perf-edgequery-loop-polygon) (base: `master` (`6f3754a`), 4 files changed, 289 insertions(+), 68 deletions(-))
+- **Previous GitHub Title**: ~~`s2: optimize EdgeQuery value heap, Loop lazy indexing, and Polygon.Edge lookup`~~
+- **Updated PR Title**: `s2: replace EdgeQuery pointer heap with value min-heap`
+
+**Updated PR Body:**
+
+```text
+The optimized edge query priority queue previously stored pointers behind
+container/heap, allocating a heap object for every enqueued entry and
+boxing values through the heap interface. It also allocated temporary
+wrapper entries when processing cells directly and eagerly allocated a
+duplicate-tracking map even when duplicate filtering was unused.
+
+Store queue entries by value in an inline binary min-heap that zeroes
+popped and reset slots for garbage collection, pass index cells directly
+when processing edges, and allocate or clear the duplicate-tracking map
+only when duplicate filtering is enabled.
+```
+</details>
+
+<details>
+<summary><strong>PR #373 — <code>phase4-perf-cellunion</code></strong> (<code>333c118</code>) — s2: optimize CellUnion sorting, search, and ContainsPoint</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/373
+- **Branch**: [`phase4-perf-cellunion`](https://github.com/rsned/geo/tree/phase4-perf-cellunion) (base: `master` (`6f3754a`), 2 files changed, 388 insertions(+), 11 deletions(-))
+- **Previous GitHub Title**: ~~`s2: optimize CellUnion Normalize, lowerBound, upperBound, and ContainsPoint`~~
+- **Updated PR Title**: `s2: optimize CellUnion sorting, search, and ContainsPoint`
+
+**Updated PR Body:**
+
+```text
+CellUnion operations incurred unnecessary allocations and linear work on
+hot paths. Sorting used sort.Sort through a boxed slice wrapper and
+ExpandAtLevel sorted a slice immediately before Normalize sorted it again.
+Range queries scanned linearly in lowerBound and called sort.Search with
+closures, while point containment constructed a full Cell when only its
+CellID is needed.
+
+Sort directly with slices.Sort in Normalize, drop the redundant sort in
+ExpandAtLevel, replace closure-based upper-bound searches with an inline
+binary search, switch lowerBound to a two-step fast path with galloping
+binary search, and delegate point containment directly to CellID lookup.
+```
+</details>
+
+<details>
+<summary><strong>PR #374 — <code>phase4-perf-cellid-cap-edgecrosser</code></strong> (<code>49f7584</code>) — s2: cache cross product and defer tangents in EdgeCrosser</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/374
+- **Branch**: [`phase4-perf-cellid-cap-edgecrosser`](https://github.com/rsned/geo/tree/phase4-perf-cellid-cap-edgecrosser) (base: `master` (`6f3754a`), 2 files changed, 99 insertions(+), 35 deletions(-))
+- **Previous GitHub Title**: ~~`s2: optimize CellID tokens/tables, Cap.intersects, and EdgeCrosser hot paths`~~
+- **Updated PR Title**: `s2: cache cross product and defer tangents in EdgeCrosser`
+
+**Updated PR Body:**
+
+```text
+EdgeCrosser previously recomputed the fixed edge's cross product on every
+vertex check and eagerly computed outward-facing tangents during
+initialization even when the fast path rejected all candidate edges. In
+the slow path, it also computed the candidate edge's cross product twice,
+evaluated math.Sqrt(3) at runtime, and updated chain state through a
+deferred closure.
+
+Reuse the cached fixed-edge cross product during orientation checks,
+compute tangents lazily on first entry into the slow path, share the
+candidate edge cross product across both orientation tests, use the
+compile-time sqrt3 constant, and update chain state directly without defer.
+```
+</details>
+
+<details>
+<summary><strong>PR #375 — <code>perf-shapeindex-iterator-and-locate</code></strong> (<code>5422b6c</code>) — s2: replace ShapeIndex cellMap with parallel slices and inline iterators</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/375
+- **Branch**: [`perf-shapeindex-iterator-and-locate`](https://github.com/rsned/geo/tree/perf-shapeindex-iterator-and-locate) (base: `master` (`6f3754a`), 2 files changed, 292 insertions(+), 37 deletions(-))
+- **Previous GitHub Title**: ~~`s2: eliminate ShapeIndex cellMap hashing and stack-allocate ShapeIndexIterator`~~
+- **Updated PR Title**: `s2: replace ShapeIndex cellMap with parallel slices and inline iterators`
+
+**Updated PR Body:**
+
+```text
+Every iterator step and seek on ShapeIndex previously hashed a CellID into
+a Go map to fetch its cell pointer, and creating an iterator through the
+variadic constructor prevented escape analysis from keeping the iterator
+on the stack. Location methods also searched with sort.Search closures and
+refreshed iterator state redundantly.
+
+Store index cell pointers in a parallel slice aligned with the sorted
+CellID slice, replace closure-based searches with slices.BinarySearch that
+updates iterator state directly on match, and inline Iterator, Begin, and
+End so local iterators stay stack-allocated. Initial index builds append
+cells in ascending order in O(1), trading O(N) slice shifts during
+out-of-order incremental updates for contiguous cache-friendly scans and
+lookups without map overhead.
+```
+</details>
+
+<details>
+<summary><strong>PR #376 — <code>promote-fractal</code></strong> (<code>23f3a8f</code>) — s2: promote Fractal generator to exported API</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/376
+- **Branch**: [`promote-fractal`](https://github.com/rsned/geo/tree/promote-fractal) (base: `master` (`6f3754a`), 5 files changed, 694 insertions(+), 353 deletions(-))
+- **Previous GitHub Title**: ~~`s2: promote Fractal out of _test.go into exported API`~~
+- **Updated PR Title**: `s2: promote Fractal generator to exported API`
+
+**Updated PR Body:**
+
+```text
+Generating realistic multi-scale coastline-like spherical loops is useful
+for testing, benchmarking, and synthetic geometry workloads outside the s2
+package, where the existing test-only Koch snowflake generator was
+unexported and tied to package-global random state.
+
+Promote the Koch snowflake fractal generator to an exported type backed by
+math/rand/v2 with safe zero-value defaults, eager radius-factor
+computation, single-pass vertex normalization during tangent-plane
+projection, and shared-slice vertex accumulation. Migrate existing internal
+fractal test callers and geometric oracle tests onto the exported API and
+remove the duplicate test-only implementation.
+```
+</details>
+
+<details>
+<summary><strong>PR #377 — <code>perf-edgequery-unbox-distance</code></strong> (<code>fd9225e</code>) — s2: replace EdgeQuery distance interface with unboxed value struct</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/377
+- **Branch**: [`perf-edgequery-unbox-distance`](https://github.com/rsned/geo/tree/perf-edgequery-unbox-distance) (base: `master` (`6f3754a`), 7 files changed, 290 insertions(+), 153 deletions(-))
+- **Updated PR Title**: `s2: replace EdgeQuery distance interface with unboxed value struct`
+
+**Updated PR Body:**
+
+```text
+EdgeQuery searches previously stored cell and edge distances behind an
+unexported interface implemented by min and max scalar types. Every queue
+push, distance comparison, and limit update therefore boxed a scalar
+ChordAngle onto the heap, dominating allocations on EdgeQuery hot paths.
+
+Replace the interface with a small value struct carrying the ChordAngle and
+a boolean polarity flag, and drop the redundant stored distance field on
+each distance target type (including the extra pointer indirection in point
+targets). All arithmetic, ordering, and bound semantics are preserved
+identically so this change is a pure unboxing refactor.
+```
+</details>
+
+<details>
+<summary><strong>PR #379 — <code>fix-shapes-and-iterators</code></strong> (<code>0467e05</code>) — s2: fix LaxLoop, PointVector, and LaxPolygon Shape bugs</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/379
+- **Branch**: [`fix-shapes-and-iterators`](https://github.com/rsned/geo/tree/fix-shapes-and-iterators) (base: `master` (`6f3754a`), 6 files changed, 64 insertions(+), 3 deletions(-))
+- **Previous GitHub Title**: ~~`Fix zero-value Polygon panics, LaxLoop/PointVector/LaxPolygon shapes, and iterators`~~
+- **Updated PR Title**: `s2: fix LaxLoop, PointVector, and LaxPolygon Shape bugs`
+
+**Updated PR Body:**
+
+```text
+Fix three Shape implementation bugs in lax loop, point vector, and lax
+polygon types:
+
+- LaxLoop.ChainEdge panicked with an out-of-bounds index on the final
+  edge and collapsed earlier edges back to vertex 0 because its
+  wraparound condition was inverted. Invert the condition so edges
+  connect consecutive vertices and wrap the final vertex back to 0.
+- PointVector.ChainEdge paired p[i] with p[j] (always p[0] for
+  single-edge point chains) instead of returning a degenerate point
+  edge. Return {p[i], p[i]}.
+- LaxPolygonFromPolygon copied raw loop vertices directly, leaving
+  odd-depth hole loops in CCW order instead of CW so the polygon
+  interior was not on the left of hole edges. Copy loop vertices via
+  Loop.OrientedVertex so odd-depth holes are reversed.
+```
+</details>
+
+<details>
+<summary><strong>PR #380 — <code>phase3-shapeindex-region</code></strong> (<code>27c2309</code>) — s2: implement ShapeIndexRegion Region methods without shared iterator</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/380
+- **Branch**: [`phase3-shapeindex-region`](https://github.com/rsned/geo/tree/phase3-shapeindex-region) (base: `master` (`6f3754a`), 3 files changed, 497 insertions(+), 34 deletions(-))
+- **Previous GitHub Title**: ~~`s2: complete ShapeIndexRegion Region implementation and fix concurrent-read race`~~
+- **Updated PR Title**: `s2: implement ShapeIndexRegion Region methods without shared iterator`
+
+**Updated PR Body:**
+
+```text
+ShapeIndexRegion previously lacked cell containment, cell intersection,
+and point containment methods, preventing it from satisfying the Region
+interface or being passed directly to RegionCoverer. It also held a
+shared mutable iterator on the struct, which made concurrent reads from a
+built index race even though the underlying index is read-only after
+construction.
+
+Implement the missing Region methods with the same conservative UV error
+bounds and semi-open containment semantics as the C++ reference, and
+enable the compile-time interface check. Remove the shared iterator field
+so each query uses a stack-allocated local iterator after ensuring index
+updates are applied, avoiding both data races and per-call heap
+allocations. Add focused tests covering empty, full, lower-dimensional,
+multi-shape, descendant, vertex, cell-center, covering, and concurrent
+read cases.
+```
+</details>
+
+<details>
+<summary><strong>PR #381 — <code>phase3-random-seed-harness</code></strong> (<code>1274d32</code>) — s2: wire --s2_random_seed in TestMain and fix unseeded test RNGs</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/381
+- **Branch**: [`phase3-random-seed-harness`](https://github.com/rsned/geo/tree/phase3-random-seed-harness) (base: `master` (`6f3754a`), 5 files changed, 234 insertions(+), 44 deletions(-))
+- **Previous GitHub Title**: ~~`s2: wire --s2_random_seed in TestMain and enforce seeded test RNGs`~~
+- **Updated PR Title**: `s2: wire --s2_random_seed in TestMain and fix unseeded test RNGs`
+
+**Updated PR Body:**
+
+```text
+Previously the package-level test RNG was initialized before flags were
+parsed, so passing a seed had no effect, and several tests either called
+the global math/rand source directly or overwrote the shared generator.
+Several test helpers also failed to forward their optional RNG parameter
+or panicked when given a nil element, and the proportional branch of the
+point perturbation helper looped forever because it compared angular
+equality on collinear vectors instead of exact equality.
+
+Initialize the package-level RNG in TestMain after parsing flags and
+print the selected seed to stderr so full-suite runs can be reproduced
+by passing that seed back to the test binary. Document that the shared
+generator is not safe for concurrent parallel tests, switch direct
+global math/rand calls and the cell-union normalization test to use
+seeded or local generators, forward optional RNG parameters with nil
+guards across test helpers, fix the perturbation loop check, and add
+focused unit tests for seed initialization, nil fallback, and explicit
+RNG forwarding.
+```
+</details>
+
+<details>
+<summary><strong>PR #382 — <code>phase3-coverage-loop-polygon-region</code></strong> (<code>e6db819</code>) — s2: add Region, Shape, Invert, and Validate tests for Loop and Polygon</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/382
+- **Branch**: [`phase3-coverage-loop-polygon-region`](https://github.com/rsned/geo/tree/phase3-coverage-loop-polygon-region) (base: `master` (`6f3754a`), 2 files changed, 528 insertions(+))
+- **Previous GitHub Title**: ~~`s2: add Region, Shape, Invert, and Validate coverage tests for Loop and Polygon`~~
+- **Updated PR Title**: `s2: add Region, Shape, Invert, and Validate tests for Loop and Polygon`
+
+**Updated PR Body:**
+
+```text
+Several core Loop and Polygon operations, including Region cell relation
+checks, RegionCoverer integration, Shape chain indexing across both
+linear and cumulative-edge lookup paths, inversion tie-breaking, and
+validation error rejection, had gaps in the existing unit test suite.
+
+This change adds focused tests directly in the canonical Loop and
+Polygon test files covering empty, full, cell-aligned, padded, and
+multi-loop geometries, verifying exact face bounds, containment and
+covering invariants, deterministic inversion ordering, and expected
+validation errors.
+```
+</details>
+
+<details>
+<summary><strong>PR #383 — <code>phase3-coverage-parity</code></strong> (<code>4fab85a</code>) — s2: skip MinCellUnionTarget stubs and test distance targets</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/383
+- **Branch**: [`phase3-coverage-parity`](https://github.com/rsned/geo/tree/phase3-coverage-parity) (base: `master` (`6f3754a`), 2 files changed, 327 insertions(+))
+- **Previous GitHub Title**: ~~`s2: add coverage parity tests for targets, snappers, codecs, and queries`~~
+- **Updated PR Title**: `s2: skip MinCellUnionTarget stubs and test distance targets`
+
+**Updated PR Body:**
+
+```text
+Three empty cell-union target test stubs previously passed silently
+despite their assertions being commented out until the cell-union target
+is implemented. Several distance sentinel, cap bound, point-distance
+update, and max-error paths across min and max distance targets also
+lacked direct unit test coverage.
+
+Skip the three unimplemented stub tests explicitly so they are no longer
+reported as passing, and add unit tests verifying min and max distance
+sentinels and chord-angle bounds, cap bound containment (including
+antipodal reflection for max-distance targets), point-distance updates,
+and max-error support across point, edge, cell, and shape-index targets.
+```
+</details>
+
+<details>
+<summary><strong>PR #384 — <code>phase3-fuzz-suite</code></strong> (<code>6f1246f</code>) — s2: add fuzz targets for Cap, Rect, Loop, and point compression codecs</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/384
+- **Branch**: [`phase3-fuzz-suite`](https://github.com/rsned/geo/tree/phase3-fuzz-suite) (base: `master` (`6f3754a`), 1 file changed, 307 insertions(+))
+- **Previous GitHub Title**: ~~`s2: add 10 Go fuzz targets and s2fuzzing-style domain helpers`~~
+- **Updated PR Title**: `s2: add fuzz targets for Cap, Rect, Loop, and point compression codecs`
+
+**Updated PR Body:**
+
+```text
+Binary decoders and compressed vertex codecs parse untrusted byte streams
+and perform multi-step derivative coding, where subtle bounds bugs, panics,
+or roundtrip drift are easy to miss with hand-crafted unit tests alone.
+
+Add Go fuzz targets exercising arbitrary wire inputs for Cap, Rect, and
+Loop decoding (verifying non-negative areas and lossless encode/decode
+roundtrips on valid shapes), multi-point roundtrips across all snap levels
+and off-center fallbacks to cover second-order derivative coding, and raw
+byte-stream fuzzing of compressed point decoding on malformed payloads
+including truncated varints, out-of-range off-center counts, and invalid
+levels.
+```
+</details>
+
+<details>
+<summary><strong>PR #385 — <code>perf-edgequery-maxresults-pruning</code></strong> (<code>6f00f19</code>) — s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/385
+- **Branch**: [`perf-edgequery-maxresults-pruning`](https://github.com/rsned/geo/tree/perf-edgequery-maxresults-pruning) (base: `master` (`6f3754a`), 2 files changed, 642 insertions(+), 12 deletions(-))
+- **Updated PR Title**: `s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1`
+
+**Updated PR Body:**
+
+```text
+Bounded top-K EdgeQuery searches with 1 < MaxResults < maxQueryResults
+previously only tightened the distance limit when MaxResults == 1. As a
+result, top-K queries visited the entire ShapeIndex without priority-queue
+pruning and sorted all candidate edges at the end.
+
+Maintain top-K results incrementally during search so the distance limit
+tightens to the K-th worst accepted distance (minus MaxError) as soon as K
+results are collected. Single-result queries keep the best result in place
+while guarding against non-improving candidates when MaxError is negative,
+small bounded queries (up to 64 results) keep a sorted deduplicated slice
+with no extra map allocations, and larger bounded queries use a bounded
+max-heap with a reused deduplication map.
+
+Non-positive MaxResults values now return an empty slice cleanly rather
+than panicking on negative bounds, while preserving caller-owned result
+slices across repeated queries. On the added MaxResults fractal-loop
+benchmarks, bounded top-K queries prune the search tree and avoid scanning
+all indexed edges.
+```
+</details>
+
+<details>
+<summary><strong>PR #386 — <code>fix-cell-distance-to-edge-flake</code></strong> (<code>03172a3</code>) — s2: fix TestCellDistanceToEdge near-Pi tolerance flake</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/386
+- **Branch**: [`fix-cell-distance-to-edge-flake`](https://github.com/rsned/geo/tree/fix-cell-distance-to-edge-flake) (base: `master` (`6f3754a`), 1 file changed, 33 insertions(+), 5 deletions(-))
+- **Previous GitHub Title**: ~~`s2: fix TestCellDistanceToEdge near-Pi tolerance flake (#120)`~~
+- **Updated PR Title**: `s2: fix TestCellDistanceToEdge near-Pi tolerance flake`
+
+**Updated PR Body:**
+
+```text
+Near Pi (squared chord length near 4), normalizing cell vertices in UVW
+order versus XYZ order can differ by a few ULPs. Because the derivative
+of 2*asin(sqrt(x)/2) diverges at x = 4, even errors well inside
+ChordAngle.MaxPointError() (18*eps + 16*eps^2 ~= 4e-15, which maps to
+~6.66e-8 rad in float64) exceed the previous 3e-8 radian heuristic and
+caused intermittent test failures.
+
+Raise the > Pi/2 angle tolerance in TestCellDistanceToEdge to 7e-8 to
+match ChordAngle.MaxPointError() near Pi, remove the stale issue TODOs,
+and add a deterministic near-antipodal regression test checked against
+both StraightChordAngle and the brute-force reference.
+
+Fixes #120
+```
+</details>
+
+<details>
+<summary><strong>PR #387 — <code>phase4-perf-encode-zero-reflection</code></strong> (<code>e11f93a</code>) — s2: eliminate encoding/binary reflection in encoder and decoder</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/387
+- **Branch**: [`phase4-perf-encode-zero-reflection`](https://github.com/rsned/geo/tree/phase4-perf-encode-zero-reflection) (base: `master` (`6f3754a`), 2 files changed, 576 insertions(+), 33 deletions(-))
+- **Updated PR Title**: `s2: eliminate encoding/binary reflection in encoder and decoder`
+
+**Updated PR Body:**
+
+```text
+Primitive encoding and decoding previously routed through binary.Write and
+binary.Read, incurring reflection overhead and per-call slice or interface
+allocations on every scalar value written or read.
+
+Replace those calls with direct little-endian encoding into a lazily
+allocated reusable scratch buffer (keeping the encoder and decoder structs
+themselves stack-allocated) and use io.ByteWriter and io.ByteReader fast
+paths for single-byte values.
+
+Also fix decoder.readFloat64() to return 0 immediately on read errors
+instead of decoding stale bytes left in the scratch buffer from an earlier
+read.
+```
+</details>
+
+<details>
+<summary><strong>PR #388 — <code>phase4-perf-regioncoverer-and-cell-distance</code></strong> (<code>bbe1158</code>) — s2: eliminate redundant covering passes and heap boxing in RegionCoverer</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/388
+- **Branch**: [`phase4-perf-regioncoverer-and-cell-distance`](https://github.com/rsned/geo/tree/phase4-perf-regioncoverer-and-cell-distance) (base: `master` (`6f3754a`), 2 files changed, 203 insertions(+), 51 deletions(-))
+- **Previous GitHub Title**: ~~`s2: optimize RegionCoverer covering passes and Cell cell-to-cell distances`~~
+- **Updated PR Title**: `s2: eliminate redundant covering passes and heap boxing in RegionCoverer`
+
+**Updated PR Body:**
+
+```text
+RegionCoverer previously paid for repeated normalization and
+denormalization passes across its covering entry points, constructed four
+child cells via CellFromCellID on every subdivision step, and pushed
+candidates through container/heap using interface boxing.
+
+Normalize the covering once inside the internal covering loop so CellUnion
+and InteriorCellUnion return it directly while Covering and
+InteriorCovering denormalize once when required by MinLevel or LevelMod.
+Subdivide cells directly via Children() to reuse parent coordinates, and
+replace the container/heap wrapper with a typed binary max-heap that clears
+released candidate pointers on reset.
+```
+</details>
+
+<details>
+<summary><strong>PR #389 — <code>promote-edge-vector-shape</code></strong> (<code>b22e563</code>) — s2: export EdgeVectorShape</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/389
+- **Branch**: [`promote-edge-vector-shape`](https://github.com/rsned/geo/tree/promote-edge-vector-shape) (base: `master` (`6f3754a`), 3 files changed, 277 insertions(+), 101 deletions(-))
+- **Previous GitHub Title**: ~~`s2: promote EdgeVectorShape out of _test.go into exported API`~~
+- **Updated PR Title**: `s2: export EdgeVectorShape`
+
+**Updated PR Body:**
+
+```text
+External callers building ad-hoc edge collections for spatial indexing or
+testing previously had to wrap edges in heavier geometry types because the
+lightweight edge-vector shape lived only in package tests.
+
+Export this shape with a usable zero value (defaulting to dimension 1),
+constructors for single edges and defensively copied edge slices, and
+configurable geometric dimension matching C++ S2EdgeVectorShape. Keep an
+unexported test alias temporarily to avoid conflicts with unrelated tests.
+```
+</details>
+
+<details>
+<summary><strong>PR #390 — <code>promote-s2textformat</code></strong> (<code>55a37da</code>) — s2/s2textformat: add exported geometry text parser and formatter</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/390
+- **Branch**: [`promote-s2textformat`](https://github.com/rsned/geo/tree/promote-s2textformat) (base: stacked on `s2-shapeindex-num-shape-ids` (`5eb25c8`), 4 files changed, 1151 insertions(+))
+- **Previous GitHub Title**: ~~`s2/s2textformat: add exported human-readable geometry parser and formatter`~~
+- **Updated PR Title**: `s2/s2textformat: add exported geometry text parser and formatter`
+- **Commits in PR**:
+  - `5eb25c8` `s2: export ShapeIndex.NumShapeIDs`
+  - `55a37da` `s2/s2textformat: add exported geometry text parser and formatter`
+
+**Updated PR Body:**
+
+```text
+Downstream callers writing tests or debugging S2 geometries previously had
+to duplicate internal text-format helpers from package s2 tests. Providing
+an exported subpackage mirrors C++ s2textformat while exposing idiomatic
+error-returning parsers, panic-on-error convenience wrappers, and
+formatters with optional round-trip float64 precision.
+
+Depends on the prerequisite ShapeIndex.NumShapeIDs method so shape-index
+formatting can iterate assigned IDs directly without scanning past removed
+or nil slots. Empty comma-separated tokens and loops with fewer than three
+vertices are rejected as errors, negative-zero coordinates are
+canonicalized before formatting, and LaxPolygon loops are formatted in O(1)
+per edge via chain-edge access.
+
+Intentional divergences from C++ s2textformat are documented in the package
+and function comments: variadic CellID tokens for cell unions, empty-string
+output for single-vertex lax polylines, "empty" output for empty lax
+polygons, and explicit "empty" tokens for empty 2D shapes in shape indexes.
+
+Includes prerequisite commit exporting ShapeIndex.NumShapeIDs so FormatShapeIndex iterates bounded shape IDs safely.
+```
+</details>
+
+<details>
+<summary><strong>PR #391 — <code>phase5-polyline-simplifier</code></strong> (<code>86644e7</code>) — s2: add PolylineSimplifier</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/391
+- **Branch**: [`phase5-polyline-simplifier`](https://github.com/rsned/geo/tree/phase5-polyline-simplifier) (base: `master` (`6f3754a`), 2 files changed, 1522 insertions(+))
+- **Previous GitHub Title**: ~~`s2: add PolylineSimplifier matching modern C++ S2PolylineSimplifier`~~
+- **Updated PR Title**: `s2: add PolylineSimplifier`
+
+**Updated PR Body:**
+
+```text
+Callers simplifying spherical polylines within a tolerance while optionally
+preserving topology around nearby obstacles previously had no Go equivalent
+of C++ S2PolylineSimplifier.
+
+Add a conservative bearing-window simplifier that tracks the range of
+acceptable edge directions from a source vertex, keeping the primary window
+either full or less than 180 degrees by deferring avoidance constraints and
+wide (>=180-degree) obtuse target exclusions so multi-target intersections
+never collapse to a convex hull. Conservative error bounds account for point
+normalization, spherical trigonometry, and directional uncertainty across
+both acute and obtuse (including near-antipodal) disc centers, including the
+pi/2 side-condition boundary in AvoidDisc.
+```
+</details>
+
+<details>
+<summary><strong>PR #392 — <code>phase5-hausdorff-distance-query</code></strong> (<code>884162a</code>) — s2: add HausdorffDistanceQuery</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/392
+- **Branch**: [`phase5-hausdorff-distance-query`](https://github.com/rsned/geo/tree/phase5-hausdorff-distance-query) (base: stacked on `s2-edge-query-find-edge-project` (`8d27c99`), 5 files changed, 896 insertions(+), 4 deletions(-))
+- **Previous GitHub Title**: ~~`s2: add EdgeQuery.Project/FindEdge/Edge and HausdorffDistanceQuery`~~
+- **Updated PR Title**: `s2: add HausdorffDistanceQuery`
+- **Commits in PR**:
+  - `8d27c99` `s2: export EdgeQuery.FindEdge, Edge, and Project`
+  - `884162a` `s2: add HausdorffDistanceQuery`
+
+**Updated PR Body:**
+
+```text
+Computing geometric similarity between two ShapeIndex collections
+previously required callers to iterate over vertices and run closest-edge
+queries manually without lower-bound pruning.
+
+Add a discrete directed and undirected Hausdorff distance query modeled on
+C++ S2HausdorffDistanceQuery, built on the prerequisite EdgeQuery.FindEdge,
+Edge, and Project methods. Exact distance comparison against the previously
+projected source point prunes vertices that cannot improve the current
+maximum, and both the query and its options have usable zero values that
+default to including polygon interiors.
+
+Includes prerequisite commit exporting EdgeQuery.FindEdge, Edge, and Project.
+```
+</details>
+
+<details>
+<summary><strong>PR #393 — <code>docs-update-parity-status</code></strong> (<code>649fd08</code>) — docs: update README.md C++ parity status table to match master</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/393
+- **Branch**: [`docs-update-parity-status`](https://github.com/rsned/geo/tree/docs-update-parity-status) (base: `master` (`6f3754a`), 1 file changed, 15 insertions(+), 13 deletions(-))
+- **Updated PR Title**: `docs: update README.md C++ parity status table to match master`
+
+**Updated PR Body:**
+
+```text
+Several entries in the README parity matrix overstated or misstated
+public API availability on master, and the yellow legend ("Mostly
+Complete") conflicted with types that are only partially implemented.
+
+Reconcile the legend and parity entries with the exported API on master:
+change the yellow legend to "Partially Implemented", note that
+R3ExactVector maps to r3.PreciseVector, mark unexported internal types
+(Matrix3x3, IdSetLexicon, SequenceLexicon) and test-only helpers
+(S2EdgeVectorShape, S2Testing, S2TextFormat) as unavailable in the
+public API, record partial coverage for S2ShapeIndexRegion (bounds only)
+and S2BuilderUtil_* (snappers only), fix the ValueSetLexicon typo to
+ValueLexicon, and clarify that Encode/Decode covers the core types while
+zero-copy Encoded* types remain unimplemented.
+```
+</details>
+
+<details>
+<summary><strong>PR #394 — <code>perf-cap-and-cell-distance</code></strong> (<code>85ec4b2</code>) — s2: optimize Cell.Vertex, Cell.VertexRaw, and Cell point distances</summary>
+
+- **PR URL**: https://github.com/golang/geo/pull/394
+- **Branch**: [`perf-cap-and-cell-distance`](https://github.com/rsned/geo/tree/perf-cap-and-cell-distance) (base: `master` (`6f3754a`), 2 files changed, 101 insertions(+), 58 deletions(-))
+- **Previous GitHub Title**: ~~`s2: optimize Cap.IntersectsCell, Cell.Vertex, and Cell.Distance`~~
+- **Updated PR Title**: `s2: optimize Cell.Vertex, Cell.VertexRaw, and Cell point distances`
+
+**Updated PR Body:**
+
+```text
+Cell.VertexRaw previously constructed the full four-element UV vertex array
+twice per call, and Cell.Distance, BoundaryDistance, and MaxDistance copied
+the Cell receiver into non-inlined helpers that recomputed corner
+coordinates and vector normalizations repeatedly.
+
+Select the corner UV coordinates directly with a modulo-4 index (k & 3,
+matching C++ GetVertexRaw) and normalize the mapped face (X, Y, Z) vector
+inline in Cell.Vertex so squared-norm summation matches
+VertexRaw(k).Normalize() bit-for-bit across all six cube faces.
+
+Replace the Cell-receiver edge and vertex helpers in Cell point-distance
+calculations with inlineable scalar helpers that reuse squared UV bounds
+across all four corners while keeping builtin min/max semantics intact.
+```
+</details>
+
+---
+
+## 3. Parked Split-Out Branches from `<= 370` (30 Branches — Saved on Fork, No PRs Yet)
+
+Every slice split out of `#353`–`#370` is cleaned, `-race` verified, and pushed to `origin` (`rsned/geo`) for safekeeping.
 
 | Split From | Branch | SHA | Base | Diffstat | Ready Title | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | #353 | [`fix-edge-crossings-symmetry`](https://github.com/rsned/geo/tree/fix-edge-crossings-symmetry) | `4dfb3dd` | stacked on `fix-precisevector-intersections` (`d9c2fd8`) | 2 files changed, 359 insertions(+), 74 deletions(-) | `s2: fix intersection antipode sign, symmetry, and collinear fallback` | Wait for `#353` merge (stacked on `#353`), then open PR |
-| #353 | [`cleanup-rounding-epsilon`](https://github.com/rsned/geo/tree/cleanup-rounding-epsilon) | `5f3764f` | `master` (`6f3754a`) | 3 files changed, 2 insertions(+), 84 deletions(-) | `s2: replace roundingEpsilon with unitRoundoff64` | Standalone off `master`; ready to open after `<= 370` |
+| #353 | [`cleanup-rounding-epsilon`](https://github.com/rsned/geo/tree/cleanup-rounding-epsilon) | `5f3764f` | `master` (`6f3754a`) | 3 files changed, 2 insertions(+), 84 deletions(-) | `s2: replace roundingEpsilon with unitRoundoff64` | Standalone off `master`; ready after open PRs drain |
 | #357 | [`fix-loop-encode-decode-fuzzed-test`](https://github.com/rsned/geo/tree/fix-loop-encode-decode-fuzzed-test) | `daa20fc` | `master` (`6f3754a`) | 1 file changed, 17 insertions(+), 15 deletions(-) | `s2: fix TestLoopEncodeDecodeFuzzed to validate Loop roundtrips` | Included as parent commit of `#357` (or can merge first independently) |
-| #357 | [`fix-polygon-oriented-loop-validation`](https://github.com/rsned/geo/tree/fix-polygon-oriented-loop-validation) | `5d87215` | `master` (`6f3754a`) | 2 files changed, 74 insertions(+), 4 deletions(-) | `s2: report inconsistent loop orientations in PolygonFromOrientedLoops` | Standalone off `master`; ready to open after `<= 370` |
-| #358 | [`fix-r2-rect-from-points-empty`](https://github.com/rsned/geo/tree/fix-r2-rect-from-points-empty) | `e560553` | `master` (`6f3754a`) | 2 files changed, 4 insertions(+), 1 deletion(-) | `r2: return EmptyRect from RectFromPoints with no arguments` | Standalone off `master`; ready to open after `<= 370` |
-| #358 | [`fix-s1-interval-addpoint-nan`](https://github.com/rsned/geo/tree/fix-s1-interval-addpoint-nan) | `a3bc26a` | `master` (`6f3754a`) | 2 files changed, 7 insertions(+), 2 deletions(-) | `s1: ignore NaN and out-of-range values in Interval.AddPoint` | Standalone off `master`; ready to open after `<= 370` |
-| #358 | [`fix-s2-stuv-rounding-clamp`](https://github.com/rsned/geo/tree/fix-s2-stuv-rounding-clamp) | `373b94b` | `master` (`6f3754a`) | 2 files changed, 75 insertions(+), 8 deletions(-) | `s2: fix rounding and non-finite clamping in stToSiTi and stToIJ` | Standalone off `master`; ready to open after `<= 370` |
-| #358 | [`fix-s2-metric-level-bounds`](https://github.com/rsned/geo/tree/fix-s2-metric-level-bounds) | `0139453` | `master` (`6f3754a`) | 2 files changed, 51 insertions(+), 3 deletions(-) | `s2: guard non-positive, NaN, and underflow in Metric level methods` | Standalone off `master`; ready to open after `<= 370` |
-| #359 | [`fix-polyline-alignment-warppath`](https://github.com/rsned/geo/tree/fix-polyline-alignment-warppath) | `124930a` | `master` (`6f3754a`) | 2 files changed, 6 insertions(+), 1 deletion(-) | `s2: reverse warpPath before returning from dynamicTimewarp` | Standalone off `master`; ready to open after `<= 370` |
-| #360 | [`fix-distance-targets-chordangle-math`](https://github.com/rsned/geo/tree/fix-distance-targets-chordangle-math) | `a637ace` | `master` (`6f3754a`) | 4 files changed, 141 insertions(+), 3 deletions(-) | `s2: use spherical ChordAngle arithmetic in minDistance and maxDistance` | Standalone off `master`; ready to open after `<= 370` |
-| #360 | [`fix-edge-query-conservative-limits`](https://github.com/rsned/geo/tree/fix-edge-query-conservative-limits) | `2074823` | `master` (`6f3754a`) | 4 files changed, 108 insertions(+), 5 deletions(-) | `s2: include boundary distances in conservative EdgeQuery limits` | Standalone off `master`; ready to open after `<= 370` |
+| #357 | [`fix-polygon-oriented-loop-validation`](https://github.com/rsned/geo/tree/fix-polygon-oriented-loop-validation) | `5d87215` | `master` (`6f3754a`) | 2 files changed, 74 insertions(+), 4 deletions(-) | `s2: report inconsistent loop orientations in PolygonFromOrientedLoops` | Standalone off `master`; ready after open PRs drain |
+| #358 | [`fix-r2-rect-from-points-empty`](https://github.com/rsned/geo/tree/fix-r2-rect-from-points-empty) | `e560553` | `master` (`6f3754a`) | 2 files changed, 4 insertions(+), 1 deletion(-) | `r2: return EmptyRect from RectFromPoints with no arguments` | Standalone off `master`; ready after open PRs drain |
+| #358 | [`fix-s1-interval-addpoint-nan`](https://github.com/rsned/geo/tree/fix-s1-interval-addpoint-nan) | `a3bc26a` | `master` (`6f3754a`) | 2 files changed, 7 insertions(+), 2 deletions(-) | `s1: ignore NaN and out-of-range values in Interval.AddPoint` | Standalone off `master`; ready after open PRs drain |
+| #358 | [`fix-s2-stuv-rounding-clamp`](https://github.com/rsned/geo/tree/fix-s2-stuv-rounding-clamp) | `373b94b` | `master` (`6f3754a`) | 2 files changed, 75 insertions(+), 8 deletions(-) | `s2: fix rounding and non-finite clamping in stToSiTi and stToIJ` | Standalone off `master`; ready after open PRs drain |
+| #358 | [`fix-s2-metric-level-bounds`](https://github.com/rsned/geo/tree/fix-s2-metric-level-bounds) | `0139453` | `master` (`6f3754a`) | 2 files changed, 51 insertions(+), 3 deletions(-) | `s2: guard non-positive, NaN, and underflow in Metric level methods` | Standalone off `master`; ready after open PRs drain |
+| #359 | [`fix-polyline-alignment-warppath`](https://github.com/rsned/geo/tree/fix-polyline-alignment-warppath) | `124930a` | `master` (`6f3754a`) | 2 files changed, 6 insertions(+), 1 deletion(-) | `s2: reverse warpPath before returning from dynamicTimewarp` | Standalone off `master`; ready after open PRs drain |
+| #360 | [`fix-distance-targets-chordangle-math`](https://github.com/rsned/geo/tree/fix-distance-targets-chordangle-math) | `a637ace` | `master` (`6f3754a`) | 4 files changed, 141 insertions(+), 3 deletions(-) | `s2: use spherical ChordAngle arithmetic in minDistance and maxDistance` | Standalone off `master`; land before/alongside EdgeQuery perf PRs |
+| #360 | [`fix-edge-query-conservative-limits`](https://github.com/rsned/geo/tree/fix-edge-query-conservative-limits) | `2074823` | `master` (`6f3754a`) | 4 files changed, 108 insertions(+), 5 deletions(-) | `s2: include boundary distances in conservative EdgeQuery limits` | Standalone off `master`; ready after open PRs drain |
 | #361 | [`fix-edge-distances-project`](https://github.com/rsned/geo/tree/fix-edge-distances-project) | `c8cb087` | stacked on `fix-edge-distances-tessellator` (`750154b`) | 2 files changed, 102 insertions(+), 8 deletions(-) | `s2: stabilize Project and handle shared vertices in edge-pair distances` | Wait for `#361` merge (stacked on `#361`), then open PR |
-| #361 | [`fix-edge-tessellator-hardening`](https://github.com/rsned/geo/tree/fix-edge-tessellator-hardening) | `b354d0b` | `master` (`6f3754a`) | 2 files changed, 263 insertions(+), 20 deletions(-) | `s2: harden EdgeTessellator against NaN, antipodes, and deep recursion` | Standalone off `master`; ready to open after `<= 370` |
-| #362 | [`fix-pointcompression-decode-bounds`](https://github.com/rsned/geo/tree/fix-pointcompression-decode-bounds) | `a2aa389` | `master` (`6f3754a`) | 2 files changed, 75 insertions(+) | `s2: validate level and coordinate bounds in decodePointsCompressed` | Standalone off `master`; ready to open after `<= 370` |
-| #362 | [`fix-polyline-encode-limits`](https://github.com/rsned/geo/tree/fix-polyline-encode-limits) | `601d1d8` | `master` (`6f3754a`) | 2 files changed, 104 insertions(+), 2 deletions(-) | `s2: enforce maxEncodedVertices and preserve encoder errors in Polyline` | Standalone off `master`; ready to open after `<= 370` |
-| #363 | [`fix-snapper-constructor-clamping`](https://github.com/rsned/geo/tree/fix-snapper-constructor-clamping) | `86069ac` | `master` (`6f3754a`) | 2 files changed, 59 insertions(+), 2 deletions(-) | `s2: clamp out-of-range level and exponent in snapper constructors` | Standalone off `master`; ready to open after `<= 370` |
-| #365 | [`bench-s2-coords-cells`](https://github.com/rsned/geo/tree/bench-s2-coords-cells) | `682fc3f` | `master` (`6f3754a`) | 4 files changed, 452 insertions(+) | `s2: add coordinate, CellID, and Cell benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #365 | [`bench-s2-region-primitives`](https://github.com/rsned/geo/tree/bench-s2-region-primitives) | `f5bd373` | `master` (`6f3754a`) | 4 files changed, 457 insertions(+), 3 deletions(-) | `s2: add CellUnion, Cap, and Rect benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #366 | [`bench-s2-edge-crosser-clipping`](https://github.com/rsned/geo/tree/bench-s2-edge-crosser-clipping) | `2b37746` | `master` (`6f3754a`) | 2 files changed, 382 insertions(+) | `s2: add EdgeCrosser and edge clipping benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #366 | [`bench-s2-edge-crossings-distances`](https://github.com/rsned/geo/tree/bench-s2-edge-crossings-distances) | `6af08ca` | `master` (`6f3754a`) | 2 files changed, 303 insertions(+) | `s2: add edge intersection and distance benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #366 | [`bench-s2-codecs-lexicons`](https://github.com/rsned/geo/tree/bench-s2-codecs-lexicons) | `1bfca03` | `master` (`6f3754a`) | 3 files changed, 349 insertions(+), 2 deletions(-) | `s2: add codec, point compression, and lexicon benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #367 | [`bench-s2-polyline-point-crossing-queries`](https://github.com/rsned/geo/tree/bench-s2-polyline-point-crossing-queries) | `59998e8` | `master` (`6f3754a`) | 4 files changed, 368 insertions(+) | `s2: add Polyline, ContainsPointQuery, and CrossingEdgeQuery benchmarks` | Standalone off `master`; ready to open after `<= 370` |
-| #367 | [`bench-s2-indexes-coverer`](https://github.com/rsned/geo/tree/bench-s2-indexes-coverer) | `1887b85` | `master` (`6f3754a`) | 4 files changed, 341 insertions(+), 1 deletion(-) | `s2: add ShapeIndex, CellIndex, and RegionCoverer benchmarks` | Standalone off `master`; ready to open after `<= 370` |
+| #361 | [`fix-edge-tessellator-hardening`](https://github.com/rsned/geo/tree/fix-edge-tessellator-hardening) | `b354d0b` | `master` (`6f3754a`) | 2 files changed, 263 insertions(+), 20 deletions(-) | `s2: harden EdgeTessellator against NaN, antipodes, and deep recursion` | Standalone off `master`; ready after open PRs drain |
+| #362 | [`fix-pointcompression-decode-bounds`](https://github.com/rsned/geo/tree/fix-pointcompression-decode-bounds) | `a2aa389` | `master` (`6f3754a`) | 2 files changed, 75 insertions(+) | `s2: validate level and coordinate bounds in decodePointsCompressed` | Standalone off `master`; ready after open PRs drain |
+| #362 | [`fix-polyline-encode-limits`](https://github.com/rsned/geo/tree/fix-polyline-encode-limits) | `601d1d8` | `master` (`6f3754a`) | 2 files changed, 104 insertions(+), 2 deletions(-) | `s2: enforce maxEncodedVertices and preserve encoder errors in Polyline` | Standalone off `master`; ready after open PRs drain |
+| #363 | [`fix-snapper-constructor-clamping`](https://github.com/rsned/geo/tree/fix-snapper-constructor-clamping) | `86069ac` | `master` (`6f3754a`) | 2 files changed, 59 insertions(+), 2 deletions(-) | `s2: clamp out-of-range level and exponent in snapper constructors` | Standalone off `master`; ready after open PRs drain |
+| #365 | [`bench-s2-coords-cells`](https://github.com/rsned/geo/tree/bench-s2-coords-cells) | `682fc3f` | `master` (`6f3754a`) | 4 files changed, 452 insertions(+) | `s2: add coordinate, CellID, and Cell benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #365 | [`bench-s2-region-primitives`](https://github.com/rsned/geo/tree/bench-s2-region-primitives) | `f5bd373` | `master` (`6f3754a`) | 4 files changed, 457 insertions(+), 3 deletions(-) | `s2: add CellUnion, Cap, and Rect benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #366 | [`bench-s2-edge-crosser-clipping`](https://github.com/rsned/geo/tree/bench-s2-edge-crosser-clipping) | `2b37746` | `master` (`6f3754a`) | 2 files changed, 382 insertions(+) | `s2: add EdgeCrosser and edge clipping benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #366 | [`bench-s2-edge-crossings-distances`](https://github.com/rsned/geo/tree/bench-s2-edge-crossings-distances) | `6af08ca` | `master` (`6f3754a`) | 2 files changed, 303 insertions(+) | `s2: add edge intersection and distance benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #366 | [`bench-s2-codecs-lexicons`](https://github.com/rsned/geo/tree/bench-s2-codecs-lexicons) | `1bfca03` | `master` (`6f3754a`) | 3 files changed, 349 insertions(+), 2 deletions(-) | `s2: add codec, point compression, and lexicon benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #367 | [`bench-s2-polyline-point-crossing-queries`](https://github.com/rsned/geo/tree/bench-s2-polyline-point-crossing-queries) | `59998e8` | `master` (`6f3754a`) | 4 files changed, 368 insertions(+) | `s2: add Polyline, ContainsPointQuery, and CrossingEdgeQuery benchmarks` | Standalone off `master`; ready after open PRs drain |
+| #367 | [`bench-s2-indexes-coverer`](https://github.com/rsned/geo/tree/bench-s2-indexes-coverer) | `1887b85` | `master` (`6f3754a`) | 4 files changed, 341 insertions(+), 1 deletion(-) | `s2: add ShapeIndex, CellIndex, and RegionCoverer benchmarks` | Standalone off `master`; ready after open PRs drain |
 | #367 | [`bench-s2-edge-query`](https://github.com/rsned/geo/tree/bench-s2-edge-query) | `d252be1` | `master` (`6f3754a`) | 3 files changed, 579 insertions(+), 110 deletions(-) | `s2: add ClosestEdgeQuery and FurthestEdgeQuery benchmarks` | Standalone off `master`; note dependency on `#360` for `avoidDuplicates` |
-| #368 | [`fix-predicates-triage-error-abs`](https://github.com/rsned/geo/tree/fix-predicates-triage-error-abs) | `eb2d182` | `master` (`6f3754a`) | 2 files changed, 53 insertions(+), 2 deletions(-) | `s2: take absolute value in triage distance error bounds` | Prod `math.Abs` lines already folded into `#368`; rebase after `#368` if obtuse-angle tests still desired |
-| #368 | [`fix-predicates-max-determinant-error`](https://github.com/rsned/geo/tree/fix-predicates-max-determinant-error) | `90ace8e` | `master` (`6f3754a`) | 2 files changed, 54 insertions(+), 8 deletions(-) | `s2: double maxDeterminantError for unnormalized vectors` | Standalone off `master`; ready to open after `<= 370` |
-| #368 | [`fix-predicates-comparedistance-fastpath`](https://github.com/rsned/geo/tree/fix-predicates-comparedistance-fastpath) | `d6d3058` | `master` (`6f3754a`) | 2 files changed, 36 insertions(+) | `s2: short-circuit CompareDistance for zero distance on equal points` | Standalone off `master`; ready to open after `<= 370` |
-| #369 | [`fix-shapeindex-linear-space`](https://github.com/rsned/geo/tree/fix-shapeindex-linear-space) | `682e519` | `master` (`6f3754a`) | 2 files changed, 120 insertions(+), 15 deletions(-) | `shapeindex: enforce minShortEdgeFraction in makeIndexCell` | Fix subject prefix `shapeindex:` -> `s2:` before opening PR |
-| #370 | [`fix-crossing-edge-query`](https://github.com/rsned/geo/tree/fix-crossing-edge-query) | `e8ebe6e` | `master` (`6f3754a`) | 2 files changed, 124 insertions(+), 16 deletions(-) | `s2: fix CrossingEdgeQuery shape lookup and getCells padding` | Standalone off `master`; ready to open after `<= 370` |
-| #370 | [`fix-s2intersect-ordering-and-clone`](https://github.com/rsned/geo/tree/fix-s2intersect-ordering-and-clone) | `3662fbd` | `master` (`6f3754a`) | 2 files changed, 115 insertions(+), 5 deletions(-) | `s2intersect: fix collapseLimits ordering and clone input CellUnions` | Standalone off `master`; ready to open after `<= 370` |
+| #368 | [`fix-predicates-triage-error-abs`](https://github.com/rsned/geo/tree/fix-predicates-triage-error-abs) | `eb2d182` | `master` (`6f3754a`) | 2 files changed, 53 insertions(+), 2 deletions(-) | `s2: take absolute value in triage distance error bounds` | Prod `math.Abs` lines already in `#368`; rebase after `#368` if obtuse tests wanted |
+| #368 | [`fix-predicates-max-determinant-error`](https://github.com/rsned/geo/tree/fix-predicates-max-determinant-error) | `90ace8e` | `master` (`6f3754a`) | 2 files changed, 54 insertions(+), 8 deletions(-) | `s2: double maxDeterminantError for unnormalized vectors` | Standalone off `master`; ready after open PRs drain |
+| #368 | [`fix-predicates-comparedistance-fastpath`](https://github.com/rsned/geo/tree/fix-predicates-comparedistance-fastpath) | `d6d3058` | `master` (`6f3754a`) | 2 files changed, 36 insertions(+) | `s2: short-circuit CompareDistance for zero distance on equal points` | Standalone off `master`; ready after open PRs drain |
+| #369 | [`fix-shapeindex-linear-space`](https://github.com/rsned/geo/tree/fix-shapeindex-linear-space) | `682e519` | `master` (`6f3754a`) | 2 files changed, 120 insertions(+), 15 deletions(-) | `shapeindex: enforce minShortEdgeFraction in makeIndexCell` | Change `shapeindex:` prefix -> `s2:` before opening PR |
+| #370 | [`fix-crossing-edge-query`](https://github.com/rsned/geo/tree/fix-crossing-edge-query) | `e8ebe6e` | `master` (`6f3754a`) | 2 files changed, 124 insertions(+), 16 deletions(-) | `s2: fix CrossingEdgeQuery shape lookup and getCells padding` | Standalone off `master`; ready after open PRs drain |
+| #370 | [`fix-s2intersect-ordering-and-clone`](https://github.com/rsned/geo/tree/fix-s2intersect-ordering-and-clone) | `3662fbd` | `master` (`6f3754a`) | 2 files changed, 115 insertions(+), 5 deletions(-) | `s2intersect: fix collapseLimits ordering and clone input CellUnions` | Standalone off `master`; ready after open PRs drain |
 
-### Ready Titles & Bodies for Parked Split-Out Branches
+### Ready Titles & Bodies
 
 <details>
 <summary><strong><code>fix-edge-crossings-symmetry</code></strong> (from #353, <code>4dfb3dd</code>) — s2: fix intersection antipode sign, symmetry, and collinear fallback</summary>
@@ -438,7 +1122,7 @@ symbolic fallback normals, and remove the broken vertex-sum sign flip.
 
 - **Branch**: [`cleanup-rounding-epsilon`](https://github.com/rsned/geo/tree/cleanup-rounding-epsilon)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 3 files changed, 2 insertions(+), 84 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: replace roundingEpsilon with unitRoundoff64`
 
 ```text
@@ -476,7 +1160,7 @@ bounding rect roundtrip accurately.
 
 - **Branch**: [`fix-polygon-oriented-loop-validation`](https://github.com/rsned/geo/tree/fix-polygon-oriented-loop-validation)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 74 insertions(+), 4 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: report inconsistent loop orientations in PolygonFromOrientedLoops`
 
 ```text
@@ -496,7 +1180,7 @@ when inconsistent loop orientations are detected.
 
 - **Branch**: [`fix-r2-rect-from-points-empty`](https://github.com/rsned/geo/tree/fix-r2-rect-from-points-empty)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 4 insertions(+), 1 deletion(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `r2: return EmptyRect from RectFromPoints with no arguments`
 
 ```text
@@ -513,7 +1197,7 @@ Return EmptyRect() when no points are provided.
 
 - **Branch**: [`fix-s1-interval-addpoint-nan`](https://github.com/rsned/geo/tree/fix-s1-interval-addpoint-nan)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 7 insertions(+), 2 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s1: ignore NaN and out-of-range values in Interval.AddPoint`
 
 ```text
@@ -531,7 +1215,7 @@ outside [-pi, pi] are ignored consistently.
 
 - **Branch**: [`fix-s2-stuv-rounding-clamp`](https://github.com/rsned/geo/tree/fix-s2-stuv-rounding-clamp)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 75 insertions(+), 8 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: fix rounding and non-finite clamping in stToSiTi and stToIJ`
 
 ```text
@@ -551,7 +1235,7 @@ in stToIJ.
 
 - **Branch**: [`fix-s2-metric-level-bounds`](https://github.com/rsned/geo/tree/fix-s2-metric-level-bounds)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 51 insertions(+), 3 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: guard non-positive, NaN, and underflow in Metric level methods`
 
 ```text
@@ -570,7 +1254,7 @@ return MaxLevel.
 
 - **Branch**: [`fix-polyline-alignment-warppath`](https://github.com/rsned/geo/tree/fix-polyline-alignment-warppath)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 6 insertions(+), 1 deletion(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: reverse warpPath before returning from dynamicTimewarp`
 
 ```text
@@ -589,7 +1273,7 @@ ordering so exact vertex alignment paths match the expected vertex sequence.
 
 - **Branch**: [`fix-distance-targets-chordangle-math`](https://github.com/rsned/geo/tree/fix-distance-targets-chordangle-math)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 141 insertions(+), 3 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; land before/alongside EdgeQuery perf PRs
 - **Title**: `s2: use spherical ChordAngle arithmetic in minDistance and maxDistance`
 
 ```text
@@ -611,7 +1295,7 @@ margins preserve true angular arithmetic.
 
 - **Branch**: [`fix-edge-query-conservative-limits`](https://github.com/rsned/geo/tree/fix-edge-query-conservative-limits)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 108 insertions(+), 5 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: include boundary distances in conservative EdgeQuery limits`
 
 ```text
@@ -660,7 +1344,7 @@ returns exact 0 and StraightChordAngle for shared and antipodal vertices.
 
 - **Branch**: [`fix-edge-tessellator-hardening`](https://github.com/rsned/geo/tree/fix-edge-tessellator-hardening)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 263 insertions(+), 20 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: harden EdgeTessellator against NaN, antipodes, and deep recursion`
 
 ```text
@@ -684,7 +1368,7 @@ iterative work stack.
 
 - **Branch**: [`fix-pointcompression-decode-bounds`](https://github.com/rsned/geo/tree/fix-pointcompression-decode-bounds)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 75 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: validate level and coordinate bounds in decodePointsCompressed`
 
 ```text
@@ -705,7 +1389,7 @@ outside [0, 1<<level).
 
 - **Branch**: [`fix-polyline-encode-limits`](https://github.com/rsned/geo/tree/fix-polyline-encode-limits)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 104 insertions(+), 2 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: enforce maxEncodedVertices and preserve encoder errors in Polyline`
 
 ```text
@@ -725,7 +1409,7 @@ in both lossless and compressed Polyline encoding.
 
 - **Branch**: [`fix-snapper-constructor-clamping`](https://github.com/rsned/geo/tree/fix-snapper-constructor-clamping)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 59 insertions(+), 2 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: clamp out-of-range level and exponent in snapper constructors`
 
 ```text
@@ -744,7 +1428,7 @@ snappers whose SnapPoint results stay within SnapRadius().
 
 - **Branch**: [`bench-s2-coords-cells`](https://github.com/rsned/geo/tree/bench-s2-coords-cells)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 452 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add coordinate, CellID, and Cell benchmarks`
 
 ```text
@@ -763,7 +1447,7 @@ distributions so hot paths are exercised consistently.
 
 - **Branch**: [`bench-s2-region-primitives`](https://github.com/rsned/geo/tree/bench-s2-region-primitives)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 457 insertions(+), 3 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add CellUnion, Cap, and Rect benchmarks`
 
 ```text
@@ -784,7 +1468,7 @@ code paths are exercised rather than trivially rejected.
 
 - **Branch**: [`bench-s2-edge-crosser-clipping`](https://github.com/rsned/geo/tree/bench-s2-edge-crosser-clipping)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 382 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add EdgeCrosser and edge clipping benchmarks`
 
 ```text
@@ -802,7 +1486,7 @@ early-rejection branches during setup.
 
 - **Branch**: [`bench-s2-edge-crossings-distances`](https://github.com/rsned/geo/tree/bench-s2-edge-crossings-distances)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 303 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add edge intersection and distance benchmarks`
 
 ```text
@@ -819,7 +1503,7 @@ Setup helpers use deterministic local RNGs and bounded rejection loops.
 
 - **Branch**: [`bench-s2-codecs-lexicons`](https://github.com/rsned/geo/tree/bench-s2-codecs-lexicons)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 3 files changed, 349 insertions(+), 2 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add codec, point compression, and lexicon benchmarks`
 
 ```text
@@ -839,7 +1523,7 @@ setup paths are self-contained with deterministic local RNGs.
 
 - **Branch**: [`bench-s2-polyline-point-crossing-queries`](https://github.com/rsned/geo/tree/bench-s2-polyline-point-crossing-queries)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 368 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add Polyline, ContainsPointQuery, and CrossingEdgeQuery benchmarks`
 
 ```text
@@ -858,7 +1542,7 @@ invariants, and mix vertex hits so vertex-model branches are exercised.
 
 - **Branch**: [`bench-s2-indexes-coverer`](https://github.com/rsned/geo/tree/bench-s2-indexes-coverer)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 4 files changed, 341 insertions(+), 1 deletion(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: add ShapeIndex, CellIndex, and RegionCoverer benchmarks`
 
 ```text
@@ -901,7 +1585,7 @@ distance math from #360.
 
 - **Branch**: [`fix-predicates-triage-error-abs`](https://github.com/rsned/geo/tree/fix-predicates-triage-error-abs)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 53 insertions(+), 2 deletions(-)
-- **Notes**: Prod `math.Abs` lines already folded into `#368`; rebase after `#368` if obtuse-angle tests still desired
+- **Notes**: Prod `math.Abs` lines already in `#368`; rebase after `#368` if obtuse tests wanted
 - **Title**: `s2: take absolute value in triage distance error bounds`
 
 ```text
@@ -921,7 +1605,7 @@ triageCompareSin2Distance so both error terms remain non-negative.
 
 - **Branch**: [`fix-predicates-max-determinant-error`](https://github.com/rsned/geo/tree/fix-predicates-max-determinant-error)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 54 insertions(+), 8 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: double maxDeterminantError for unnormalized vectors`
 
 ```text
@@ -942,7 +1626,7 @@ s2predicates.h) and update its derivation comment to cover vectors with
 
 - **Branch**: [`fix-predicates-comparedistance-fastpath`](https://github.com/rsned/geo/tree/fix-predicates-comparedistance-fastpath)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 36 insertions(+)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: short-circuit CompareDistance for zero distance on equal points`
 
 ```text
@@ -963,7 +1647,7 @@ preserving the existing behavior for zero-length vectors.
 
 - **Branch**: [`fix-shapeindex-linear-space`](https://github.com/rsned/geo/tree/fix-shapeindex-linear-space)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 120 insertions(+), 15 deletions(-)
-- **Notes**: Fix subject prefix `shapeindex:` -> `s2:` before opening PR
+- **Notes**: Change `shapeindex:` prefix -> `s2:` before opening PR
 - **Title**: `shapeindex: enforce minShortEdgeFraction in makeIndexCell`
 
 ```text
@@ -984,7 +1668,7 @@ MutableS2ShapeIndex and guaranteeing linear worst-case index size.
 
 - **Branch**: [`fix-crossing-edge-query`](https://github.com/rsned/geo/tree/fix-crossing-edge-query)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 124 insertions(+), 16 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2: fix CrossingEdgeQuery shape lookup and getCells padding`
 
 ```text
@@ -1008,7 +1692,7 @@ compare interior crossing slices with slices.Equal.
 
 - **Branch**: [`fix-s2intersect-ordering-and-clone`](https://github.com/rsned/geo/tree/fix-s2intersect-ordering-and-clone)
 - **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 115 insertions(+), 5 deletions(-)
-- **Notes**: Standalone off `master`; ready to open after `<= 370`
+- **Notes**: Standalone off `master`; ready after open PRs drain
 - **Title**: `s2intersect: fix collapseLimits ordering and clone input CellUnions`
 
 ```text
@@ -1026,762 +1710,523 @@ with slices.Clone before calling Normalize.
 
 ---
 
-## 3. Open PRs `> 370` — Pending Strict `/review` & Split Pass (23 PRs)
+## 4. Parked Split-Out & Prerequisite Branches from `> 370` (22 Branches — Saved on Fork, No PRs Yet)
 
-These open PRs are pushed to `origin` and queued for the next cleanup wave (strict `/review` with correctness, Go readability, unit-test integrity, commit-description audit, and logical splitting where needed).
+Every slice split out of `#371`–`#394` is cleaned, `-race` verified, and pushed to `origin` (`rsned/geo`) for safekeeping.
 
-| PR | Branch | SHA | Commits | Base | Diffstat | Current Title |
-| :--- | :--- | :--- | ---: | :--- | :--- | :--- |
-| [#371](https://github.com/golang/geo/pull/371) | [`fix-cap-rect-cell-bounds`](https://github.com/rsned/geo/tree/fix-cap-rect-cell-bounds) | `7272bc0` | 1 | `7a68c13` (1 commits over `master`) | 43 files changed, 360 insertions(+), 532 deletions(-) | `Fix Cap, Rect, RectBounder, LatLng, Cell, and CellID bounds and validation bugs` |
-| [#372](https://github.com/golang/geo/pull/372) | [`phase4-perf-edgequery-loop-polygon`](https://github.com/rsned/geo/tree/phase4-perf-edgequery-loop-polygon) | `3c67275` | 1 | `37a82b3` (1 commits over `master`) | 32 files changed, 529 insertions(+), 297 deletions(-) | `s2: optimize EdgeQuery value heap, Loop lazy indexing, and Polygon.Edge lookup` |
-| [#373](https://github.com/golang/geo/pull/373) | [`phase4-perf-cellunion`](https://github.com/rsned/geo/tree/phase4-perf-cellunion) | `70c5c45` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 405 insertions(+), 186 deletions(-) | `s2: optimize CellUnion Normalize, lowerBound, upperBound, and ContainsPoint` |
-| [#374](https://github.com/golang/geo/pull/374) | [`phase4-perf-cellid-cap-edgecrosser`](https://github.com/rsned/geo/tree/phase4-perf-cellid-cap-edgecrosser) | `b733c0f` | 1 | `37a82b3` (1 commits over `master`) | 30 files changed, 260 insertions(+), 236 deletions(-) | `s2: optimize CellID tokens/tables, Cap.intersects, and EdgeCrosser hot paths` |
-| [#375](https://github.com/golang/geo/pull/375) | [`perf-shapeindex-iterator-and-locate`](https://github.com/rsned/geo/tree/perf-shapeindex-iterator-and-locate) | `32d3b3b` | 1 | `37a82b3` (1 commits over `master`) | 28 files changed, 342 insertions(+), 212 deletions(-) | `s2: eliminate ShapeIndex cellMap hashing and stack-allocate ShapeIndexIterator` |
-| [#376](https://github.com/golang/geo/pull/376) | [`promote-fractal`](https://github.com/rsned/geo/tree/promote-fractal) | `20dc8e8` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 528 insertions(+), 175 deletions(-) | `s2: promote Fractal out of _test.go into exported API` |
-| [#377](https://github.com/golang/geo/pull/377) | [`perf-edgequery-unbox-distance`](https://github.com/rsned/geo/tree/perf-edgequery-unbox-distance) | `c714d9c` | 1 | `37a82b3` (1 commits over `master`) | 31 files changed, 385 insertions(+), 326 deletions(-) | `s2: replace EdgeQuery distance interface with unboxed value struct` |
-| [#379](https://github.com/golang/geo/pull/379) | [`fix-shapes-and-iterators`](https://github.com/rsned/geo/tree/fix-shapes-and-iterators) | `37c6820` | 1 | `7a68c13` (1 commits over `master`) | 45 files changed, 310 insertions(+), 520 deletions(-) | `Fix zero-value Polygon panics, LaxLoop/PointVector/LaxPolygon shapes, and iterators` |
-| [#380](https://github.com/golang/geo/pull/380) | [`phase3-shapeindex-region`](https://github.com/rsned/geo/tree/phase3-shapeindex-region) | `2ea687f` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 468 insertions(+), 209 deletions(-) | `s2: complete ShapeIndexRegion Region implementation and fix concurrent-read race` |
-| [#381](https://github.com/golang/geo/pull/381) | [`phase3-random-seed-harness`](https://github.com/rsned/geo/tree/phase3-random-seed-harness) | `397ee36` | 1 | `37a82b3` (1 commits over `master`) | 30 files changed, 433 insertions(+), 218 deletions(-) | `s2: wire --s2_random_seed in TestMain and enforce seeded test RNGs` |
-| [#382](https://github.com/golang/geo/pull/382) | [`phase3-coverage-loop-polygon-region`](https://github.com/rsned/geo/tree/phase3-coverage-loop-polygon-region) | `f627a83` | 1 | `37a82b3` (1 commits over `master`) | 28 files changed, 572 insertions(+), 175 deletions(-) | `s2: add Region, Shape, Invert, and Validate coverage tests for Loop and Polygon` |
-| [#383](https://github.com/golang/geo/pull/383) | [`phase3-coverage-parity`](https://github.com/rsned/geo/tree/phase3-coverage-parity) | `3a6c26f` | 1 | `37a82b3` (1 commits over `master`) | 28 files changed, 631 insertions(+), 175 deletions(-) | `s2: add coverage parity tests for targets, snappers, codecs, and queries` |
-| [#384](https://github.com/golang/geo/pull/384) | [`phase3-fuzz-suite`](https://github.com/rsned/geo/tree/phase3-fuzz-suite) | `d4ad1e2` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 645 insertions(+), 175 deletions(-) | `s2: add 10 Go fuzz targets and s2fuzzing-style domain helpers` |
-| [#385](https://github.com/golang/geo/pull/385) | [`perf-edgequery-maxresults-pruning`](https://github.com/rsned/geo/tree/perf-edgequery-maxresults-pruning) | `3ef318f` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 604 insertions(+), 187 deletions(-) | `s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1` |
-| [#386](https://github.com/golang/geo/pull/386) | [`fix-cell-distance-to-edge-flake`](https://github.com/rsned/geo/tree/fix-cell-distance-to-edge-flake) | `c778155` | 1 | `master` (`6f3754a`) | 1 file changed, 27 insertions(+), 5 deletions(-) | `s2: fix TestCellDistanceToEdge near-Pi tolerance flake (#120)` |
-| [#387](https://github.com/golang/geo/pull/387) | [`phase4-perf-encode-zero-reflection`](https://github.com/rsned/geo/tree/phase4-perf-encode-zero-reflection) | `b2b4dee` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 434 insertions(+), 208 deletions(-) | `s2: eliminate encoding/binary reflection in encoder and decoder` |
-| [#388](https://github.com/golang/geo/pull/388) | [`phase4-perf-regioncoverer-and-cell-distance`](https://github.com/rsned/geo/tree/phase4-perf-regioncoverer-and-cell-distance) | `3c139b2` | 1 | `37a82b3` (1 commits over `master`) | 30 files changed, 505 insertions(+), 239 deletions(-) | `s2: optimize RegionCoverer covering passes and Cell cell-to-cell distances` |
-| [#389](https://github.com/golang/geo/pull/389) | [`promote-edge-vector-shape`](https://github.com/rsned/geo/tree/promote-edge-vector-shape) | `2632c3c` | 1 | `37a82b3` (1 commits over `master`) | 30 files changed, 357 insertions(+), 276 deletions(-) | `s2: promote EdgeVectorShape out of _test.go into exported API` |
-| [#390](https://github.com/golang/geo/pull/390) | [`promote-s2textformat`](https://github.com/rsned/geo/tree/promote-s2textformat) | `4ef3169` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 981 insertions(+), 175 deletions(-) | `s2/s2textformat: add exported human-readable geometry parser and formatter` |
-| [#391](https://github.com/golang/geo/pull/391) | [`phase5-polyline-simplifier`](https://github.com/rsned/geo/tree/phase5-polyline-simplifier) | `e7178db` | 1 | `37a82b3` (1 commits over `master`) | 29 files changed, 709 insertions(+), 175 deletions(-) | `s2: add PolylineSimplifier matching modern C++ S2PolylineSimplifier` |
-| [#392](https://github.com/golang/geo/pull/392) | [`phase5-hausdorff-distance-query`](https://github.com/rsned/geo/tree/phase5-hausdorff-distance-query) | `f142b18` | 1 | `37a82b3` (1 commits over `master`) | 30 files changed, 747 insertions(+), 179 deletions(-) | `s2: add EdgeQuery.Project/FindEdge/Edge and HausdorffDistanceQuery` |
-| [#393](https://github.com/golang/geo/pull/393) | [`docs-update-parity-status`](https://github.com/rsned/geo/tree/docs-update-parity-status) | `ccffef9` | 1 | `master` (`6f3754a`) | 1 file changed, 14 insertions(+), 12 deletions(-) | `docs: update README.md C++ parity status table to match master` |
-| [#394](https://github.com/golang/geo/pull/394) | [`perf-cap-and-cell-distance`](https://github.com/rsned/geo/tree/perf-cap-and-cell-distance) | `0d9d501` | 1 | `master` (`6f3754a`) | 2 files changed, 102 insertions(+), 59 deletions(-) | `s2: optimize Cap.IntersectsCell, Cell.Vertex, and Cell.Distance` |
+| Split From | Branch | SHA | Base | Diffstat | Ready Title | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| #371 | [`fix-rect-capbound-and-lat-edge`](https://github.com/rsned/geo/tree/fix-rect-capbound-and-lat-edge) | `0191b53` | `master` (`6f3754a`) | 2 files changed, 77 insertions(+), 6 deletions(-) | `s2: fix Rect.CapBound, Vertex modulo, and intersectsLatEdge pole guard` | Standalone off `master`; falsifiable polar-edge & `CapBound` tests included |
+| #371 | [`fix-rect-bounder-asin-clamp`](https://github.com/rsned/geo/tree/fix-rect-bounder-asin-clamp) | `3c86d30` | `master` (`6f3754a`) | 2 files changed, 16 insertions(+), 1 deletion(-) | `s2: clamp latBudgetZ in RectBounder.AddPoint to avoid Asin NaN` | Standalone off `master`; ready after open PRs drain |
+| #371 | [`fix-latlng-nonfinite-and-negzero`](https://github.com/rsned/geo/tree/fix-latlng-nonfinite-and-negzero) | `05481d5` | `master` (`6f3754a`) | 3 files changed, 54 insertions(+), 7 deletions(-) | `s2: handle non-finite inputs and negative zero in LatLng` | Standalone off `master`; rebased past `#351` with `math.Signbit` tests |
+| #371 | [`fix-cell-index-mask-and-bounds`](https://github.com/rsned/geo/tree/fix-cell-index-mask-and-bounds) | `1155cb7` | `master` (`6f3754a`) | 2 files changed, 42 insertions(+), 3 deletions(-) | `s2: mask Cell vertex/edge indices mod 4 and guard invalid RectBound` | Standalone off `master`; guards `!c.id.IsValid()` in `RectBound` |
+| #371 | [`fix-cellid-expanded-uv-empty`](https://github.com/rsned/geo/tree/fix-cellid-expanded-uv-empty) | `d84526f` | `master` (`6f3754a`) | 2 files changed, 50 insertions(+), 5 deletions(-) | `s2: return EmptyRect when expandedByDistanceUV collapses an axis` | Standalone off `master`; documents intentional C++ improvement |
+| #372 | [`perf-loop-lazy-index`](https://github.com/rsned/geo/tree/perf-loop-lazy-index) | `6e6527d` | `master` (`6f3754a`) | 2 files changed, 183 insertions(+), 14 deletions(-) | `s2: defer Loop index build during initial ContainsPoint` | Standalone off `master`; race-free `*atomic.Int32` + C++ single-builder count-up |
+| #372 | [`perf-polygon-edge-binary-search`](https://github.com/rsned/geo/tree/perf-polygon-edge-binary-search) | `23a31a5` | `master` (`6f3754a`) | 2 files changed, 114 insertions(+), 33 deletions(-) | `s2: use binary search in Polygon.Edge and ChainPosition` | Standalone off `master`; zero conflicts with other open PRs |
+| #374 | [`perf-cellid-tokens-and-tables`](https://github.com/rsned/geo/tree/perf-cellid-tokens-and-tables) | `cefb22a` | `master` (`6f3754a`) | 2 files changed, 97 insertions(+), 25 deletions(-) | `s2: optimize CellID token conversion and shrink lookup tables` | Standalone off `master`; 100% `CellIDFromToken` branch coverage |
+| #374 | [`perf-cap-cell-predicates`](https://github.com/rsned/geo/tree/perf-cap-cell-predicates) | `e657dd8` | `master` (`6f3754a`) | 2 files changed, 19 insertions(+), 1 deletion(-) | `s2: use EdgeRaw and empty/full fast paths in Cap cell checks` | Standalone off `master`; also covers `#394`'s `Cap.intersects` `EdgeRaw` optimization |
+| #379 | [`fix-zero-value-polygon`](https://github.com/rsned/geo/tree/fix-zero-value-polygon) | `cfb3d09` | `master` (`6f3754a`) | 2 files changed, 83 insertions(+), 4 deletions(-) | `s2: treat zero-value Polygon as empty across all region methods` | Standalone off `master`; guards `Contains`/`Intersects`/`encodeLossless` too |
+| #379 | [`fix-edge-iterator-after-remove`](https://github.com/rsned/geo/tree/fix-edge-iterator-after-remove) | `e92c5cc` | `master` (`6f3754a`) | 2 files changed, 54 insertions(+), 8 deletions(-) | `s2: iterate up to nextID in EdgeIterator after shape removal` | Standalone off `master`; covers first/middle/last/all/`FullPolygon` |
+| #379 | [`fix-cell-index-range-advance`](https://github.com/rsned/geo/tree/fix-cell-index-range-advance) | `53ada62` | `master` (`6f3754a`) | 2 files changed, 134 insertions(+), 3 deletions(-) | `s2: fix nonEmpty and negative steps in CellIndexRangeIterator.Advance` | Standalone off `master`; covers `!nonEmpty` & exact `StartID()` |
+| #381 | [`test-s2-random-ast-guardrail`](https://github.com/rsned/geo/tree/test-s2-random-ast-guardrail) | `f09b621` | `master` (`6f3754a`) | 1 file changed, 515 insertions(+) | `s2: add AST test guarding against unseeded global math/rand calls` | Wait for `#381` merge (flags 4 pre-`#381` files on `master`; 14/14 synthetic tests pass) |
+| #382 | [`fix-cap-cell-union-bound-empty`](https://github.com/rsned/geo/tree/fix-cap-cell-union-bound-empty) | `3abf74d` | `master` (`6f3754a`) | 2 files changed, 10 insertions(+) | `s2: return empty CellUnionBound for empty Cap` | Standalone off `master`; fixes `EmptyCap().CellUnionBound()` returning 4 level-29 cells |
+| #383 | [`test-edge-query-equivalence-and-reset`](https://github.com/rsned/geo/tree/test-edge-query-equivalence-and-reset) | `e0ddcde` | `master` (`6f3754a`) | 2 files changed, 193 insertions(+) | `s2: add EdgeQuery brute-force equivalence and Reset tests` | Standalone off `master`; `> 30`-edge non-vacuous `Reset()` test, no global RNG leak |
+| #383 | [`test-snapper-separation-bounds`](https://github.com/rsned/geo/tree/test-snapper-separation-bounds) | `d698235` | `master` (`6f3754a`) | 1 file changed, 73 insertions(+) | `s2: add Snapper separation bound tests` | Standalone off `master`; covers minimum & larger `snapRadius` |
+| #383 | [`test-encode-io-errors`](https://github.com/rsned/geo/tree/test-encode-io-errors) | `152f70f` | `master` (`6f3754a`) | 1 file changed, 157 insertions(+) | `s2: add encoder and decoder I/O error propagation tests` | Standalone off `master`; public `Encode`/`Decode` error propagation |
+| #383 | [`test-public-api-parity-gaps`](https://github.com/rsned/geo/tree/test-public-api-parity-gaps) | `f6bcb67` | `master` (`6f3754a`) | 9 files changed, 313 insertions(+) | `s1, r2, s2: add unit tests for uncovered public API methods` | Standalone off `master`; package-scoped `s1`/`r2`/`s2` tests |
+| #384 | [`fuzz-s2-geometry-and-queries`](https://github.com/rsned/geo/tree/fuzz-s2-geometry-and-queries) | `91fabff` | `master` (`6f3754a`) | 2 files changed, 385 insertions(+) | `s2: add geometry and query invariant fuzz targets` | Standalone off `master`; all 6 targets pass 2s active fuzzing |
+| #388 | [`perf-cell-distance-to-cell`](https://github.com/rsned/geo/tree/perf-cell-distance-to-cell) | `ec3f7f9` | `master` (`6f3754a`) | 2 files changed, 343 insertions(+), 16 deletions(-) | `s2: prune facing edges in Cell.DistanceToCell and MaxDistanceToCell` | Standalone off `master`; radian-tolerance tests, coordinate with `#394` |
+| #390 | [`s2-shapeindex-num-shape-ids`](https://github.com/rsned/geo/tree/s2-shapeindex-num-shape-ids) | `5eb25c8` | `master` (`6f3754a`) | 2 files changed, 58 insertions(+) | `s2: export ShapeIndex.NumShapeIDs` | Included as parent commit of `#390` (or can merge first independently) |
+| #392 | [`s2-edge-query-find-edge-project`](https://github.com/rsned/geo/tree/s2-edge-query-find-edge-project) | `8d27c99` | `master` (`6f3754a`) | 3 files changed, 195 insertions(+), 4 deletions(-) | `s2: export EdgeQuery.FindEdge, Edge, and Project` | Included as parent commit of `#392` (or can merge first independently) |
 
-### Current Titles & Bodies for Open PRs `> 370`
+### Ready Titles & Bodies
 
 <details>
-<summary><strong>PR #371 — <code>fix-cap-rect-cell-bounds</code></strong> (<code>7272bc0</code>) — Fix Cap, Rect, RectBounder, LatLng, Cell, and CellID bounds and validation bugs</summary>
+<summary><strong><code>fix-rect-capbound-and-lat-edge</code></strong> (from #371, <code>0191b53</code>) — s2: fix Rect.CapBound, Vertex modulo, and intersectsLatEdge pole guard</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/371
-- **Branch**: [`fix-cap-rect-cell-bounds`](https://github.com/rsned/geo/tree/fix-cap-rect-cell-bounds)
-- **Base**: `7a68c13` (1 commits over `master`) | **Diffstat**: 43 files changed, 360 insertions(+), 532 deletions(-)
-- **Current Title**: `Fix Cap, Rect, RectBounder, LatLng, Cell, and CellID bounds and validation bugs`
+- **Branch**: [`fix-rect-capbound-and-lat-edge`](https://github.com/rsned/geo/tree/fix-rect-capbound-and-lat-edge)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 77 insertions(+), 6 deletions(-)
+- **Notes**: Standalone off `master`; falsifiable polar-edge & `CapBound` tests included
+- **Title**: `s2: fix Rect.CapBound, Vertex modulo, and intersectsLatEdge pole guard`
 
 ```text
-- s2.Cap: fix ApproxEqual full-cap check (4-eps instead of 2-eps), fix
-  InteriorIntersects for FullCap and >180deg overlapping caps, use C++ 4.02*eps
-  expansion in AddCap, reject -Inf/NaN radii in IsValid (matching C++), and
-  reject non-canonical negative radii in Decode.
-- s2.RectBounder.AddPoint: clamp (1+4*eps)*latBudgetZ to 1.0 to avoid Asin NaN
-  and under-bounding.
-- s2.Rect: expand poleCap by 1+2*eps and include all 4 vertices in CapBound,
-  add |lat| >= pi/2 guard in intersectsLatEdge, and mask Vertex(i) with i&3.
-- s2.LatLng: return invalid LatLng from Normalized() on non-finite inputs and
-  canonicalize -0.0 in latitude/longitude.
-- s2.Cell: mask VertexRaw/EdgeRaw/UVCoordOfEdge indices with k&3 and guard
-  invalid face indices in RectBound.
-- s2.expandedByDistanceUV: return r2.EmptyRect() when shrinking collapses
-  either axis instead of returning a half-empty r2.Rect.
+Fix three correctness issues in latitude-longitude rectangle operations:
 
-Benchmarks (benchstat, -benchtime=80ms -count=6 vs master):
-- CellApproxArea: -28.11% (122.1ns -> 87.7ns, p=0.002); CapContainsCell (full/hemisphere): -21.3% to -23.8%; CapIntersectsCell (empty/small/hemisphere): -14.8% to -22.5%; CellDistanceToEdge/CellDistanceToCell: -10.6% to -11.7% (p=0.002), driven by replacing % 4 / switch indexing in Cell vertex/edge accessors with k & 3 bitmasking.
-- RectCapBound/kind=polar: -17.24% (26.5ns -> 22.0ns, p=0.002).
-- RectCapBound/kind=normal,antimeridian: +50.6% to +56.5% (170-173ns -> 260-266ns, p=0.002, 0 allocs); expected because CapBound now includes all 4 rectangle vertices instead of only 2.
-- LatLngNormalized: +10.9% (15.6ns -> 17.3ns, p=0.048, 0 allocs) from non-finite input guards.
+- Expand the polar cap candidate in CapBound by (1 + 2*eps) to remain
+  conservative under angle conversion rounding, check longitude span via
+  Lng.Length() so antimeridian-crossing rects <= 180 degrees can use the
+  tighter midpoint cap, and add all four rectangle vertices to the
+  midpoint cap.
+- Reduce Rect.Vertex indices modulo 4 with bitmasking (and document the
+  wraparound) so out-of-range indices do not return a zero LatLng.
+- Reject |lat| >= pi/2 in intersectsLatEdge so floating-point rounding
+  that pushes unnormalized x.Z above 1.0 cannot report false crossings
+  at the poles.
 ```
 </details>
 
 <details>
-<summary><strong>PR #372 — <code>phase4-perf-edgequery-loop-polygon</code></strong> (<code>3c67275</code>) — s2: optimize EdgeQuery value heap, Loop lazy indexing, and Polygon.Edge lookup</summary>
+<summary><strong><code>fix-rect-bounder-asin-clamp</code></strong> (from #371, <code>3c86d30</code>) — s2: clamp latBudgetZ in RectBounder.AddPoint to avoid Asin NaN</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/372
-- **Branch**: [`phase4-perf-edgequery-loop-polygon`](https://github.com/rsned/geo/tree/phase4-perf-edgequery-loop-polygon)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 32 files changed, 529 insertions(+), 297 deletions(-)
-- **Current Title**: `s2: optimize EdgeQuery value heap, Loop lazy indexing, and Polygon.Edge lookup`
+- **Branch**: [`fix-rect-bounder-asin-clamp`](https://github.com/rsned/geo/tree/fix-rect-bounder-asin-clamp)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 16 insertions(+), 1 deletion(-)
+- **Notes**: Standalone off `master`; ready after open PRs drain
+- **Title**: `s2: clamp latBudgetZ in RectBounder.AddPoint to avoid Asin NaN`
 
 ```text
-- s2/query_entry.go, s2/edge_query.go:
-  - Replace container/heap []*queryQueueEntry pointer+any-boxing heap with
-    an inline typed value binary heap ([]queryQueueEntry).
-  - Pass *ShapeIndexCell directly to processEdges instead of allocating
-    temporary &queryQueueEntry{} structs.
-  - Lazily allocate and clear e.testedEdges only when e.avoidDuplicates is
-    true rather than allocating a map on every query.
-- s2/loop.go:
-  - Add atomic unindexedContainsCalls (initialized to 20, matching C++
-    S2Loop) so one-shot construct/decode + ContainsPoint calls use brute
-    force instead of immediately building a ShapeIndex.
-  - Reuse the ShapeIndex allocated in LoopFromPoints/LoopFromCell inside
-    initOriginAndBound instead of allocating a second ShapeIndex.
-- s2/polygon.go:
-  - Unify Polygon.Edge and Polygon.ChainPosition via findLoopForEdge using
-    O(log numLoops) binary search over p.cumulativeEdges.
-- Add unit tests in s2/loop_polygon_edgequery_test.go and update
-  s2/query_entry_test.go for value queryQueueEntry.
+For nearly antipodal points that are unit length only within
+floating-point tolerance, 0.5 * (a - b).Norm() * sin(maxLat) can
+slightly exceed 1.0, causing math.Asin to return NaN and corrupt the
+resulting latitude bound.
 
-Measured benchmarks (AMD EPYC 7B13, -benchtime=100ms -count=5, medians):
-- LoopConstructAndContains/vertices=64/hit=true:    63611 ->  6805 ns/op (-89.3%,  9.3x),  48832 -> 544 B/op ( 478 -> 5 allocs)
-- LoopConstructAndContains/vertices=256/hit=true:  244559 -> 24363 ns/op (-90.0%, 10.0x), 202537 -> 544 B/op (1267 -> 5 allocs)
-- LoopConstructAndContains/vertices=1024/hit=true: 1151433 -> 93297 ns/op (-91.9%, 12.3x), 883793 -> 544 B/op (5351 -> 5 allocs)
-- LoopDecodeAndContains/vertices=64/hit=true:       65447 ->  5014 ns/op (-92.3%, 13.1x)
-- LoopDecodeAndContains/vertices=256/hit=true:     247315 -> 16466 ns/op (-93.3%, 15.0x)
-- LoopDecodeAndContains/vertices=1024/hit=true:   1321077 -> 91060 ns/op (-93.1%, 14.5x)
-- PolygonShapeEdge/loops=64/vertices=64:             34.5 ->  14.8 ns/op (-56.9%,  2.3x)
-- PolygonShapeEdge/loops=64/vertices=256:            33.5 ->  14.9 ns/op (-55.4%,  2.2x)
-- EdgeQueryFindEdges/ClosestToPointInterior/768:     6202 ->  5278 ns/op (-14.9%), 1103 -> 773 B/op (59 -> 48 allocs)
-- EdgeQueryFindEdges/ClosestToPointErrorPoint1Pct/768: 8783 -> 7603 ns/op (-13.4%), 1430 -> 864 B/op (94 -> 76 allocs)
-- EdgeQueryFindEdges/ClosestToPoint/192:             6183 ->  5659 ns/op ( -8.5%), 1109 -> 798 B/op (63 -> 53 allocs)
+Scale the budget argument by (1 + 4*eps) to remain conservative against
+rounding error and clamp it to 1.0 before calling math.Asin.
 ```
 </details>
 
 <details>
-<summary><strong>PR #373 — <code>phase4-perf-cellunion</code></strong> (<code>70c5c45</code>) — s2: optimize CellUnion Normalize, lowerBound, upperBound, and ContainsPoint</summary>
+<summary><strong><code>fix-latlng-nonfinite-and-negzero</code></strong> (from #371, <code>05481d5</code>) — s2: handle non-finite inputs and negative zero in LatLng</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/373
-- **Branch**: [`phase4-perf-cellunion`](https://github.com/rsned/geo/tree/phase4-perf-cellunion)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 405 insertions(+), 186 deletions(-)
-- **Current Title**: `s2: optimize CellUnion Normalize, lowerBound, upperBound, and ContainsPoint`
+- **Branch**: [`fix-latlng-nonfinite-and-negzero`](https://github.com/rsned/geo/tree/fix-latlng-nonfinite-and-negzero)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 3 files changed, 54 insertions(+), 7 deletions(-)
+- **Notes**: Standalone off `master`; rebased past `#351` with `math.Signbit` tests
+- **Title**: `s2: handle non-finite inputs and negative zero in LatLng`
 
 ```text
-- Normalize() and ExpandAtLevel(): replace sort.Sort(cellIDs) with slices.Sort, eliminating the interface-boxing allocation while keeping output := make([]CellID, 0, len(*cu)) so callers holding slice-header aliases are never corrupted by in-place compaction.
-- lowerBound(): replace the O(N) linear scan with an inlined 2-step fast path + overflow-free galloping (exponential) binary search (O(1) nearby, O(log N) far).
-- IntersectsCellID() / ContainsCellID(): replace sort.Search closure with an inline upperBound binary search.
-- ContainsPoint(): call ContainsCellID(cellIDFromPoint(p)) directly rather than constructing a full Cell via CellFromPoint(p).
-- Add boundary, alias-safety, allocation, and asymmetric intersection tests in s2/cellunion_perf_test.go.
+Calling Normalized on a LatLng with infinite latitude previously clamped
+the latitude to +/-90 degrees and returned a valid LatLng instead of
+preserving invalidity. Guard against NaN and infinite coordinates so
+Normalized returns an invalid LatLng for any non-finite input.
 
-Measured benchmarks (AMD EPYC 7B13, -benchtime=100ms -count=5, medians):
-- CellUnionNormalize/size=10:    332.4 ->   145.6 ns/op (-56.2%, 2.3x),  104 ->   80 B/op (2 -> 1 allocs)
-- CellUnionNormalize/size=100:  3998.0 ->  1740.0 ns/op (-56.5%, 2.3x),  920 ->  896 B/op (2 -> 1 allocs)
-- CellUnionNormalize/size=1000: 63842  -> 23679   ns/op (-62.9%, 2.7x), 8216 -> 8192 B/op (2 -> 1 allocs)
-- CellUnionFromIntersectionAsymmetric (1 vs 10k): 3665.0 -> 76.7 ns/op (-97.9%, 47.8x), 40 -> 16 B/op (3 -> 2 allocs)
-- CellUnionIntersects/disjoint:  655.2 ->  420.8 ns/op (-35.8%)
-- CellUnionIntersects/partial:    16.0 ->   10.8 ns/op (-32.6%)
-- CellUnionIntersects/nested:    377.6 ->  338.8 ns/op (-10.3%)
-- CellUnionContainsPoint:        101.7 ->   46.3 ns/op (-54.5%, 2.2x, 0 allocs)
+Also canonicalize -0.0 to +0.0 before passing coordinates to math.Atan2
+when computing latitude and longitude from a Point, so points that are
+equal under Go's == operator always produce identical LatLng values
+without sign-bit or +/-pi discrepancies. Update the expected formatted
+strings in the textformat roundtrip edge-case tests from -180 to 180 to
+reflect canonical +0.0 handling on the antimeridian.
 ```
 </details>
 
 <details>
-<summary><strong>PR #374 — <code>phase4-perf-cellid-cap-edgecrosser</code></strong> (<code>b733c0f</code>) — s2: optimize CellID tokens/tables, Cap.intersects, and EdgeCrosser hot paths</summary>
+<summary><strong><code>fix-cell-index-mask-and-bounds</code></strong> (from #371, <code>1155cb7</code>) — s2: mask Cell vertex/edge indices mod 4 and guard invalid RectBound</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/374
-- **Branch**: [`phase4-perf-cellid-cap-edgecrosser`](https://github.com/rsned/geo/tree/phase4-perf-cellid-cap-edgecrosser)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 30 files changed, 260 insertions(+), 236 deletions(-)
-- **Current Title**: `s2: optimize CellID tokens/tables, Cap.intersects, and EdgeCrosser hot paths`
+- **Branch**: [`fix-cell-index-mask-and-bounds`](https://github.com/rsned/geo/tree/fix-cell-index-mask-and-bounds)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 42 insertions(+), 3 deletions(-)
+- **Notes**: Standalone off `master`; guards `!c.id.IsValid()` in `RectBound`
+- **Title**: `s2: mask Cell vertex/edge indices mod 4 and guard invalid RectBound`
 
 ```text
-- s2/cellid.go:
-  - Shrink lookupIJ and lookupPos from [1024]int (16 KiB) to [1024]uint16
-    (4 KiB), matching C++'s 2 KiB-per-table L1 cache design.
-  - Replace fmt.Sprintf + strings.TrimRight in ToToken() with a stack
-    [16]byte hex loop using bits.TrailingZeros64.
-  - Replace strconv.ParseUint in CellIDFromToken() with an inline hex loop.
-  - Replace sort.Sort(cellIDs(ci)) in sortCellIDs() with slices.Sort(ci).
-- s2/cap.go:
-  - Use cell.EdgeRaw(k) instead of cell.Edge(k) in Cap.intersects (the
-    formula already divides by edge.Norm2(), matching C++ GetEdgeRaw).
-  - Add IsEmpty()/IsFull() fast paths at the top of Cap.ContainsCell and
-    Cap.IntersectsCell to avoid normalizing all 4 cell vertices on
-    degenerate caps.
-- s2/edge_crosser.go:
-  - Match C++ S2EdgeCrosser by caching aXb = a.Cross(b.Vector) and using
-    triageSignWithCrossProd in RestartAt/ChainCrossingSign instead of
-    recomputing a.Cross(b) per vertex.
-  - Compute aTangent/bTangent lazily on first entry into crossingSignInternal
-    instead of eagerly calling PointCross + 2 cross products in init().
-  - Share cXd = c.Cross(d.Vector) across cbd and dac checks in the slow path,
-    replace runtime math.Sqrt(3) with compile-time sqrt3, and remove the
-    defer closure in crossingSign().
+Out-of-range or negative edge/vertex indices previously panicked in
+VertexRaw and UVCoordOfEdge (because Go's % operator preserves negative
+remainders) or silently returned the left edge in EdgeRaw. Mask indices
+with k & 3 across VertexRaw, EdgeRaw, and UVCoordOfEdge and document the
+modulo-4 reduction consistently.
 
-Measured benchmarks (AMD EPYC 7B13, benchstat medians):
-- CellIDToToken/level=10:             136.70 -> 14.26 ns/op (-89.6%, 9.6x), 24 -> 0 B/op (2 -> 0 allocs)
-- CellIDToToken/level=20:             133.40 -> 16.81 ns/op (-87.4%, 7.9x), 24 -> 0 B/op (2 -> 0 allocs)
-- CellIDToToken/level=30:             133.70 -> 21.79 ns/op (-83.7%, 6.1x), 24 -> 0 B/op (2 -> 0 allocs)
-- CellIDFromToken/level=10..30:       22..74 -> 10.8..25.2 ns/op (-50.8% to -66.0%, up to 2.9x)
-- CapIntersectsCell/empty:            148.55 ->  4.86 ns/op (-96.7%, 30.6x)
-- CapIntersectsCell/full:              40.25 ->  4.92 ns/op (-87.8%, 8.2x)
-- CapContainsCell/empty:               39.68 ->  4.95 ns/op (-87.5%, 8.0x)
-- CapContainsCell/full:               147.80 ->  4.77 ns/op (-96.8%, 31.0x)
-- CapIntersectsCell/small:            181.30 -> 162.70 ns/op (-10.3%)
-- CapIntersectsCell/bulging:          178.50 -> 151.50 ns/op (-15.1%)
-- CapIntersectsCell/hemisphere:       112.90 ->  98.28 ns/op (-12.9%)
-- CapContainsCell/bulging:             61.64 ->  51.04 ns/op (-17.2%)
-- EdgeCrosserChain/25pct:              11.72 ->   7.27 ns/op (-37.9%, 1.6x)
-- EdgeCrosserChain/0pct:                6.68 ->   4.36 ns/op (-34.6%, 1.5x)
-- EdgeCrosserChainCrossingSign:       146.10 ->  98.07 ns/op (-32.9%, 1.5x)
-- EdgeCrosserConstruct/EdgeCrosser:    19.51 ->  13.27 ns/op (-32.0%, 1.5x)
-- EdgeCrosserCrossingSign/25pct:       14.51 ->   9.91 ns/op (-31.7%, 1.5x)
-- EdgeCrosserEdgeOrVertex/25pct:       13.82 ->   9.68 ns/op (-30.0%, 1.4x)
-- CrossingSign:                        50.66 ->  38.78 ns/op (-23.5%, 1.3x)
-- EdgeOrVertexCrossing:                53.61 ->  42.11 ns/op (-21.5%, 1.3x)
+Also guard RectBound against invalid CellIDs (including zero-value Cells
+and out-of-range face indices) so it returns EmptyRect instead of
+panicking or producing bogus bounds.
 ```
 </details>
 
 <details>
-<summary><strong>PR #375 — <code>perf-shapeindex-iterator-and-locate</code></strong> (<code>32d3b3b</code>) — s2: eliminate ShapeIndex cellMap hashing and stack-allocate ShapeIndexIterator</summary>
+<summary><strong><code>fix-cellid-expanded-uv-empty</code></strong> (from #371, <code>d84526f</code>) — s2: return EmptyRect when expandedByDistanceUV collapses an axis</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/375
-- **Branch**: [`perf-shapeindex-iterator-and-locate`](https://github.com/rsned/geo/tree/perf-shapeindex-iterator-and-locate)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 28 files changed, 342 insertions(+), 212 deletions(-)
-- **Current Title**: `s2: eliminate ShapeIndex cellMap hashing and stack-allocate ShapeIndexIterator`
+- **Branch**: [`fix-cellid-expanded-uv-empty`](https://github.com/rsned/geo/tree/fix-cellid-expanded-uv-empty)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 50 insertions(+), 5 deletions(-)
+- **Notes**: Standalone off `master`; documents intentional C++ improvement
+- **Title**: `s2: return EmptyRect when expandedByDistanceUV collapses an axis`
 
 ```text
-- s2/shapeindex.go:
-  - Replace map[CellID]*ShapeIndexCell (cellMap) with a parallel cellValues
-    slice aligned to the sorted cells []CellID slice, eliminating map hashing
-    on every iterator step/seek and removing the map allocation during Build.
-  - Keep cells and cellValues strictly sorted and synchronized in both
-    makeIndexCell (O(1) append on ascending build, binary-search insert/replace
-    otherwise) and absorbIndexCell (removing stale entries from both slices).
-  - Replace sort.Search closure with slices.BinarySearch in seek, LocatePoint,
-    and LocateCellID, updating iterator fields once on match.
-  - Inline ShapeIndex.Iterator/Begin/End so ShapeIndexIterator stays on the
-    stack (0 B/op, 0 allocs/op) in Loop/Polygon containment queries.
-- s2/shapeindex_iter_test.go:
-  - Add invariant tests for sorted cells/cellValues sync and AllocsPerRun == 0
-    checks for Iterator()+LocatePoint and indexed Loop.ContainsPoint.
+When expandedByDistanceUV is called with a negative distance large enough
+to collapse one axis while leaving the other non-empty, constructing an
+r2.Rect directly produced a half-empty, invalid rectangle.
 
-Measured benchmarks (AMD EPYC 7B13, -benchtime=100ms -count=5, medians):
-- ShapeIndexIteratorScan/edges=256:       741.2 -> 150.6 ns/op (-79.7%, 4.9x)
-- ShapeIndexIteratorScan/edges=4096:     16.14u ->  2.63u/op   (-83.7%, 6.1x)
-- ShapeIndexIteratorScan/edges=16384:    66.08u ->  9.91u/op   (-85.0%, 6.7x)
-- ShapeIndexIteratorLocateCellID/256..16k: 23.5..29.3 -> 12.1..17.2 ns/op (-41.5% to -48.5%, 1.7x-1.9x)
-- ShapeIndexIteratorLocatePoint:          68.03 ->  56.63 ns/op (-16.8%)
-- ShapeIndexRegionBounds/CellUnionBound:  252..286 -> 171..196 ns/op (-31.5% to -32.0%)
-- PolygonContainsPoint (all 12 shapes):   32 -> 0 B/op (1 -> 0 allocs), -18.0% to -38.4% time
-- ShapeIndexBuild/edges=16384:            -5.1% to -8.3% time, -0.7% to -2.0% B/op
+Return r2.EmptyRect() whenever either resulting interval is empty so the
+returned rectangle always satisfies r2.Rect invariants and excludes
+points on the original boundary. This is an intentional improvement over
+the C++ reference implementation, which can leave one axis non-empty
+when over-shrunk.
 ```
 </details>
 
 <details>
-<summary><strong>PR #376 — <code>promote-fractal</code></strong> (<code>20dc8e8</code>) — s2: promote Fractal out of _test.go into exported API</summary>
+<summary><strong><code>perf-loop-lazy-index</code></strong> (from #372, <code>6e6527d</code>) — s2: defer Loop index build during initial ContainsPoint</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/376
-- **Branch**: [`promote-fractal`](https://github.com/rsned/geo/tree/promote-fractal)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 528 insertions(+), 175 deletions(-)
-- **Current Title**: `s2: promote Fractal out of _test.go into exported API`
+- **Branch**: [`perf-loop-lazy-index`](https://github.com/rsned/geo/tree/perf-loop-lazy-index)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 183 insertions(+), 14 deletions(-)
+- **Notes**: Standalone off `master`; race-free `*atomic.Int32` + C++ single-builder count-up
+- **Title**: `s2: defer Loop index build during initial ContainsPoint`
 
 ```text
-Promotes Fractal from s2/s2_test.go into s2/fractal.go matching modern C++
-S2Fractal (s2fractal.h/cc):
-- NewFractal(rng *rand.Rand), SetMaxLevel/MaxLevel, SetMinLevel/MinLevel,
-  SetLevelForApproxMinEdges, SetLevelForApproxMaxEdges,
-  SetFractalDimension/FractalDimension, MinRadiusFactor, MaxRadiusFactor,
-  MakeLoop(center, radius), and MakeLoopForFrame(x, y, z, radius)
-- Computes edge/offset fractions eagerly on construction and dimension updates
-  so MinRadiusFactor/MaxRadiusFactor are valid before MakeLoop is called
-- Accumulates R2 vertices into a shared slice rather than reallocating per node
-- Keeps s2/s2_test.go untouched for zero conflict with other open PRs
+Constructing or decoding a large loop and performing only a few point
+containment checks previously built the full spatial index on the first
+call, even when brute-force edge crossing checks are far cheaper than
+indexing. Loop initialization also discarded and reallocated the spatial
+index already created by its constructors.
 
-Benchmark (3,072-vertex Koch fractal loop, 3-run median, AMD EPYC 7B13):
-- BenchmarkFractalMakeLoop: 465.0 us/op (251,867 B/op, 24 allocs/op)
+Count unindexed containment queries atomically and defer building the
+spatial index until the 20th call, allowing concurrent callers to keep
+using lock-free brute force while a single caller builds the index. Store
+the counter behind a pointer allocated only for loops above the
+brute-force vertex threshold so small loops avoid extra allocations and
+value-receiver methods such as Encode do not race with concurrent queries.
+Reuse the constructor's spatial index during loop initialization.
 ```
 </details>
 
 <details>
-<summary><strong>PR #377 — <code>perf-edgequery-unbox-distance</code></strong> (<code>c714d9c</code>) — s2: replace EdgeQuery distance interface with unboxed value struct</summary>
+<summary><strong><code>perf-polygon-edge-binary-search</code></strong> (from #372, <code>23a31a5</code>) — s2: use binary search in Polygon.Edge and ChainPosition</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/377
-- **Branch**: [`perf-edgequery-unbox-distance`](https://github.com/rsned/geo/tree/perf-edgequery-unbox-distance)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 31 files changed, 385 insertions(+), 326 deletions(-)
-- **Current Title**: `s2: replace EdgeQuery distance interface with unboxed value struct`
+- **Branch**: [`perf-polygon-edge-binary-search`](https://github.com/rsned/geo/tree/perf-polygon-edge-binary-search)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 114 insertions(+), 33 deletions(-)
+- **Notes**: Standalone off `master`; zero conflicts with other open PRs
+- **Title**: `s2: use binary search in Polygon.Edge and ChainPosition`
 
 ```text
-Replace the unexported `distance` interface in `s2/distance_target.go`
-(previously implemented by `minDistance` and `maxDistance` scalar types)
-with a concrete value struct:
+Polygons with many loops precompute a cumulative edge offset table, but
+both edge lookup and chain position lookup still scanned that table
+linearly, duplicating the lookup logic and scaling linearly with the
+number of loops.
 
-    type distance struct {
-        val     s1.ChordAngle
-        findMax bool
-    }
-
-Every `EdgeQuery` search previously boxed every `minDistance`/`maxDistance`
-into the `distance` interface on every queue push, distance update, and
-limit comparison — causing 16 to 894+ 8-byte heap allocations per query.
-Also remove the unnecessary `&m` pointer indirection in
-`NewMinDistanceToPointTarget` / `NewMaxDistanceToPointTarget`, and carry
-the full spherical `Sub`/`Add` overflow/underflow guards on `distance`.
-
-Measured benchmarks (AMD EPYC 7B13, -benchtime=150ms -count=6, benchstat):
-- EdgeQueryFindEdges/ClosestToPoint/Fractal/edges=12:    819.2n -> 512.9n (-37.4%), 16 -> 1 allocs/op (-93.8%)
-- EdgeQueryFindEdges/ClosestToPoint/Fractal/edges=768:   7.19u  -> 4.81u  (-33.1%), 80.5 -> 3 allocs/op (-96.3%)
-- EdgeQueryFindEdges/ClosestToPoint/Fractal/edges=49152: 22.70u -> 17.48u (-23.0%), 212 -> 1 allocs/op (-99.5%)
-- EdgeQueryFindEdges/ClosestToPoint/Regular/edges=12:    844.3n -> 527.0n (-37.6%), 17 -> 1 allocs/op (-94.1%)
-- EdgeQueryFindEdges/ClosestToPoint/Regular/edges=3072:  34.79u -> 23.36u (-32.9%), 277 -> 1 allocs/op (-99.6%)
-- EdgeQueryFindEdges/ClosestToPoint/Regular/edges=49152: 154.4u -> 117.7u (-23.7%), 894 -> 1 allocs/op (-99.9%)
-- EdgeQueryFindEdges/ClosestToEdge/Regular/edges=49152:  236.3u -> 170.9u (-27.7%), 641.5 -> 1 allocs/op (-99.8%)
-- FurthestEdgeQueryFindEdges/FurthestToPoint/Fractal/12..3072: -32.4% to -33.7%, 13..168.5 -> 1 allocs/op (-92.3% to -99.4%)
-- FurthestEdgeQueryFindEdges/FurthestToPoint/Regular/12..3072: -25.6% to -39.2%, 16.5..437 -> 1 allocs/op (-93.9% to -99.8%)
-- ClosestEdgeQueryMaxResults/k=1..100:  -35.4% to -43.3%, 84..683 -> 5..14 allocs/op (-94.1% to -98.0%)
-- FurthestEdgeQueryMaxResults/k=5..100: -35.0% to -36.8%, 246..819 -> 7..14 allocs/op (-97.2% to -98.3%)
-- Geomean across EdgeQuery suite: -87.1% B/op, -95.4% allocs/op.
+Extract a shared loop lookup helper that binary searches the cumulative
+edge offset table in O(log N) time while keeping the linear fallback for
+small polygons, and use it from both Edge and ChainPosition.
 ```
 </details>
 
 <details>
-<summary><strong>PR #379 — <code>fix-shapes-and-iterators</code></strong> (<code>37c6820</code>) — Fix zero-value Polygon panics, LaxLoop/PointVector/LaxPolygon shapes, and iterators</summary>
+<summary><strong><code>perf-cellid-tokens-and-tables</code></strong> (from #374, <code>cefb22a</code>) — s2: optimize CellID token conversion and shrink lookup tables</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/379
-- **Branch**: [`fix-shapes-and-iterators`](https://github.com/rsned/geo/tree/fix-shapes-and-iterators)
-- **Base**: `7a68c13` (1 commits over `master`) | **Diffstat**: 45 files changed, 310 insertions(+), 520 deletions(-)
-- **Current Title**: `Fix zero-value Polygon panics, LaxLoop/PointVector/LaxPolygon shapes, and iterators`
+- **Branch**: [`perf-cellid-tokens-and-tables`](https://github.com/rsned/geo/tree/perf-cellid-tokens-and-tables)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 97 insertions(+), 25 deletions(-)
+- **Notes**: Standalone off `master`; 100% `CellIDFromToken` branch coverage
+- **Title**: `s2: optimize CellID token conversion and shrink lookup tables`
 
 ```text
-- s2.Polygon: guard nil index and empty zero-value &Polygon{} in RectBound,
-  ContainsPoint, ContainsCell, and IntersectsCell.
-- s2.LaxLoop.ChainEdge: fix inverted j+1 != l.numVertices check that caused
-  out-of-bounds panics and wrong edges.
-- s2.PointVector.ChainEdge: return Edge{(*p)[i], (*p)[i]} instead of (*p)[j].
-- s2.LaxPolygonFromPolygon: use loop.OrientedVertex(j) so hole loops are
-  properly reversed to keep interior on the left.
-- s2.EdgeIterator: iterate up to index.nextID rather than len(index.shapes)
-  so shapes after removals are not skipped.
-- s2.CellIndexRangeIterator.Advance: reject negative n and honor nonEmpty.
+CellID token conversion previously formatted through fmt.Sprintf with
+trailing-zero trimming and parsed through strconv.ParseUint, adding
+allocations and parsing overhead. The Hilbert lookup tables used 8-byte
+int entries (16 KiB total) even though values fit in 10 bits, and
+sorting slices of CellIDs boxed the slice through sort.Sort.
 
-Benchmarks (benchstat, -benchtime=80ms -count=6 vs master):
-- LaxPolygonFromPoints/loops=64/vertices=256: -24.15% (908us -> 689us, p=0.002); ContainsPointQueryContains/SemiOpen/shapes=16: -8.10% (183.9ns -> 169.0ns, p=0.015).
-- Overall geomean: -1.32% time, +0.14% B/op, +0.19% allocs (neutral).
+Shrink the Hilbert lookup tables to uint16 entries (4 KiB total) to
+improve cache locality, encode and decode hex tokens with inline loops
+using bits.TrailingZeros64, and sort CellID slices directly with
+slices.Sort.
 ```
 </details>
 
 <details>
-<summary><strong>PR #380 — <code>phase3-shapeindex-region</code></strong> (<code>2ea687f</code>) — s2: complete ShapeIndexRegion Region implementation and fix concurrent-read race</summary>
+<summary><strong><code>perf-cap-cell-predicates</code></strong> (from #374, <code>e657dd8</code>) — s2: use EdgeRaw and empty/full fast paths in Cap cell checks</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/380
-- **Branch**: [`phase3-shapeindex-region`](https://github.com/rsned/geo/tree/phase3-shapeindex-region)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 468 insertions(+), 209 deletions(-)
-- **Current Title**: `s2: complete ShapeIndexRegion Region implementation and fix concurrent-read race`
+- **Branch**: [`perf-cap-cell-predicates`](https://github.com/rsned/geo/tree/perf-cap-cell-predicates)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 19 insertions(+), 1 deletion(-)
+- **Notes**: Standalone off `master`; also covers `#394`'s `Cap.intersects` `EdgeRaw` optimization
+- **Title**: `s2: use EdgeRaw and empty/full fast paths in Cap cell checks`
 
 ```text
-- Implement ContainsCell, IntersectsCell, ContainsPoint, contains, and
-  anyEdgeIntersects on ShapeIndexRegion (matching C++ s2shape_index_region.h)
-  and enable the compile-time Region interface assertion.
-- Remove the shared mutable ShapeIndexIterator field from ShapeIndexRegion
-  and allocate a per-call iterator from s.index.Iterator() so built
-  ShapeIndexRegion values are safe for concurrent reads across goroutines.
-- Port C++ ShapeIndexRegion tests (ContainsCellMultipleShapes,
-  IntersectsShrunkenCell, IntersectsExactCell), plus ContainsPoint,
-  RegionCoverer.Covering integration, and a concurrent -race test.
+Cap cell containment and intersection checks previously computed and
+normalized all four cell vertices even for empty or full caps. When
+checking edge intersections, Cap.intersects also normalized each cell
+edge vector even though its distance comparison already scales by
+edge.Norm2().
+
+Return immediately on empty and full caps in ContainsCell and
+IntersectsCell, and use unnormalized EdgeRaw vectors in Cap.intersects.
 ```
 </details>
 
 <details>
-<summary><strong>PR #381 — <code>phase3-random-seed-harness</code></strong> (<code>397ee36</code>) — s2: wire --s2_random_seed in TestMain and enforce seeded test RNGs</summary>
+<summary><strong><code>fix-zero-value-polygon</code></strong> (from #379, <code>cfb3d09</code>) — s2: treat zero-value Polygon as empty across all region methods</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/381
-- **Branch**: [`phase3-random-seed-harness`](https://github.com/rsned/geo/tree/phase3-random-seed-harness)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 30 files changed, 433 insertions(+), 218 deletions(-)
-- **Current Title**: `s2: wire --s2_random_seed in TestMain and enforce seeded test RNGs`
+- **Branch**: [`fix-zero-value-polygon`](https://github.com/rsned/geo/tree/fix-zero-value-polygon)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 83 insertions(+), 4 deletions(-)
+- **Notes**: Standalone off `master`; guards `Contains`/`Intersects`/`encodeLossless` too
+- **Title**: `s2: treat zero-value Polygon as empty across all region methods`
 
 ```text
-Previously --s2_random_seed was parsed too late (random was initialized
-before flag.Parse() using math/rand's global source), several tests
-bypassed or clobbered the package-level random source, and three test
-helpers dropped their optional *rand.Rand argument.
+A zero-value &Polygon{} has no loops, a nil ShapeIndex, and a zero Rect
+representing the single point (0, 0) rather than EmptyRect. Previously,
+calling ContainsPoint, ContainsCell, or IntersectsCell panicked on the
+nil index, RectBound and CapBound returned non-empty bounds at (0, 0),
+Contains returned false for farPoly.Contains(&Polygon{}) due to the bogus
+subregion bound check, and lossless encoding wrote the zero Rect.
 
-Changes:
-- s2/s2_test.go:
-  - Add TestMain(m *testing.M) to parse flags, pick --s2_random_seed
-    (or generate a startup seed when 0), initialize package-level
-    random, and log "s2: --s2_random_seed=<seed>" to stderr before any
-    tests execute so every run can be reproduced.
-  - Add testRand(t) deriving a deterministic per-test *rand.Rand from
-    activeSeed and t.Name() that logs the reproduction flag on failure.
-  - Fix missing r... forwarding in randomCellID, randomFrame,
-    perturbedCornerOrMidpoint, and fractal (plus nil-safe r[0] checks).
-- s2/polygon_test.go, s2/regioncoverer_test.go:
-  - Replace direct global math/rand calls (rand.Intn, rand.Int31n) with
-    randomUniformInt so all random generation uses the seeded source.
-- s2/cellunion_test.go:
-  - Thread optional r ...*rand.Rand through addCells and pass a local
-    rand.New(rand.NewSource(1)) in TestCellUnionNormalizePseudoRandom so
-    it no longer clobbers package-level random for subsequent tests.
-- s2/random_seed_test.go:
-  - Verify activeSeed initialization, helper determinism, and add a
-    go/parser AST guardrail rejecting future direct global math/rand.*
-    calls, crypto/rand / math/rand/v2 imports, or random reassignments
-    outside s2_test.go.
+Guard empty polygons and nil indexes consistently across RectBound,
+CapBound, ContainsPoint, ContainsCell, IntersectsCell, Contains,
+Intersects, and encodeLossless so zero-value polygons behave identically
+to PolygonFromLoops(nil).
 ```
 </details>
 
 <details>
-<summary><strong>PR #382 — <code>phase3-coverage-loop-polygon-region</code></strong> (<code>f627a83</code>) — s2: add Region, Shape, Invert, and Validate coverage tests for Loop and Polygon</summary>
+<summary><strong><code>fix-edge-iterator-after-remove</code></strong> (from #379, <code>e92c5cc</code>) — s2: iterate up to nextID in EdgeIterator after shape removal</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/382
-- **Branch**: [`phase3-coverage-loop-polygon-region`](https://github.com/rsned/geo/tree/phase3-coverage-loop-polygon-region)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 28 files changed, 572 insertions(+), 175 deletions(-)
-- **Current Title**: `s2: add Region, Shape, Invert, and Validate coverage tests for Loop and Polygon`
+- **Branch**: [`fix-edge-iterator-after-remove`](https://github.com/rsned/geo/tree/fix-edge-iterator-after-remove)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 54 insertions(+), 8 deletions(-)
+- **Notes**: Standalone off `master`; covers first/middle/last/all/`FullPolygon`
+- **Title**: `s2: iterate up to nextID in EdgeIterator after shape removal`
 
 ```text
-- Add TestLoopRegionAndShapeCoverage covering Loop.ContainsCell,
-  IntersectsCell, boundaryApproxIntersects, iteratorContainsPoint,
-  CellUnionBound, ChainEdge, ChainPosition, and RegionCoverer integration
-  (100% statement coverage across all 8 functions).
-- Add TestPolygonRegionAndShapeCoverage covering Polygon.ContainsCell,
-  IntersectsCell, boundaryApproxIntersects, iteratorContainsPoint, CapBound,
-  CellUnionBound, ChainEdge, ChainPosition, and RegionCoverer integration
-  on empty, full, and subdivided shell-with-hole polygons.
-- Add TestPolygonInvertAndCompareLoopsCoverage covering empty/full/nested
-  Invert, equal-area shell compareLoops tie-breaking, and direct compareLoops
-  ordering cases (100% coverage on Invert and compareLoops).
-- Add TestPolygonValidateErrorCases covering invalid loop and multi-loop
-  empty/full validation rejections (100% coverage on Polygon.Validate).
+Removing a shape from a ShapeIndex deletes its map entry without
+compacting higher shape IDs, so len(index.shapes) becomes smaller than
+the highest valid shape ID. Because EdgeIterator checked shapeID against
+len(index.shapes), removing any shape caused the iterator to terminate
+early and skip remaining shapes at the tail of the index.
+
+Bound Done and Next against index.nextID instead, and update the test
+helper to assert exact edge counts and cover removals at the start,
+middle, end, full removal, and zero-edge full polygons.
 ```
 </details>
 
 <details>
-<summary><strong>PR #383 — <code>phase3-coverage-parity</code></strong> (<code>3a6c26f</code>) — s2: add coverage parity tests for targets, snappers, codecs, and queries</summary>
+<summary><strong><code>fix-cell-index-range-advance</code></strong> (from #379, <code>53ada62</code>) — s2: fix nonEmpty and negative steps in CellIndexRangeIterator.Advance</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/383
-- **Branch**: [`phase3-coverage-parity`](https://github.com/rsned/geo/tree/phase3-coverage-parity)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 28 files changed, 631 insertions(+), 175 deletions(-)
-- **Current Title**: `s2: add coverage parity tests for targets, snappers, codecs, and queries`
+- **Branch**: [`fix-cell-index-range-advance`](https://github.com/rsned/geo/tree/fix-cell-index-range-advance)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 134 insertions(+), 3 deletions(-)
+- **Notes**: Standalone off `master`; covers `!nonEmpty` & exact `StartID()`
+- **Title**: `s2: fix nonEmpty and negative steps in CellIndexRangeIterator.Advance`
 
 ```text
-Closes major test coverage gaps between the Go port and C++ S2 test
-suites without touching any production code:
-- s2/min_distance_targets_test.go:
-  - Mark 3 empty MinCellUnionTarget test stubs with t.Skip so they no
-    longer report false green passes until CellUnionTarget is ported.
-- s2/coverage_parity_test.go:
-  - Distance target coverage across minDistance, maxDistance,
-    MinDistanceTo{Point,Edge,Cell,ShapeIndex}Target, and
-    MaxDistanceToEdgeTarget.
-  - Public API parity tests for Polyline, LaxPolyline, LaxLoop,
-    PointVector, CellUnion, Cell, CellID, PaddedCell, ShapeEdgeID, Edge,
-    EdgeIterator, Cap, Point, Rect, s1.Interval, r2.Rect, edge crossing
-    and distance helpers, and CellIndexContentsIterator.
-  - Port of C++ s2builderutil_snap_functions_test.cc separation ratio
-    invariants across all CellIDSnapper levels and IntLatLngSnapper
-    exponents.
-  - Non-vacuous Loop lossless encode/decode roundtrips and failing
-    writer / truncated reader error paths across encoder/decoder
-    primitives.
-  - Randomized brute-force vs optimized ClosestEdgeQuery and
-    FurthestEdgeQuery equivalence checks across regular loop, fractal
-    loop, and point cloud ShapeIndexes, plus EdgeQuery.Reset reuse.
+CellIndexRangeIterator.Advance previously added n directly to pos without
+checking for negative steps, Done() state, or the nonEmpty flag. A
+negative n could move pos before the start of rangeNodes and panic on
+subsequent reads, and a non-empty iterator could land on an empty range.
+
+Reject negative steps and Done() iterators without modifying position,
+and advance non-empty iterators via Next while restoring the original
+position if stepping reaches the end.
 ```
 </details>
 
 <details>
-<summary><strong>PR #384 — <code>phase3-fuzz-suite</code></strong> (<code>d4ad1e2</code>) — s2: add 10 Go fuzz targets and s2fuzzing-style domain helpers</summary>
+<summary><strong><code>test-s2-random-ast-guardrail</code></strong> (from #381, <code>f09b621</code>) — s2: add AST test guarding against unseeded global math/rand calls</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/384
-- **Branch**: [`phase3-fuzz-suite`](https://github.com/rsned/geo/tree/phase3-fuzz-suite)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 645 insertions(+), 175 deletions(-)
-- **Current Title**: `s2: add 10 Go fuzz targets and s2fuzzing-style domain helpers`
+- **Branch**: [`test-s2-random-ast-guardrail`](https://github.com/rsned/geo/tree/test-s2-random-ast-guardrail)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 1 file changed, 515 insertions(+)
+- **Notes**: Wait for `#381` merge (flags 4 pre-`#381` files on `master`; 14/14 synthetic tests pass)
+- **Title**: `s2: add AST test guarding against unseeded global math/rand calls`
 
 ```text
-- Add s2/fuzz_helpers_test.go with fuzzPoint, fuzzLatLng, and fuzzCellID
-  domain helpers handling NaN, Inf, zero, and subnormal inputs (analogous
-  to C++ s2fuzzing.h).
-- Add 10 Go testing.F fuzz targets in s2/fuzz_test.go covering codecs
-  (FuzzDecodeCap, FuzzDecodeRect, FuzzDecodeLoop, FuzzPointCompression)
-  and core geometry invariants (FuzzPredicates, FuzzEdgeCrossings,
-  FuzzEdgeDistances, FuzzEdgeTessellator, FuzzRegionCoverer,
-  FuzzClosestEdgeQuery).
-- All 10 seed corpora pass under go test -race and 1-2s active fuzzing
-  runs cleanly with zero failures (and FuzzEdgeDistances independently
-  reproduces the pre-#361 Project pole bug when the pole guard is removed).
+Once tests are migrated to the seeded harness, regressions that call
+global math/rand functions, import alternative unseeded RNG packages, or
+reassign the shared generator can silently break seed reproducibility.
+
+Add a parser-based test over the package test directory that walks
+lexical scopes across function parameters, local declarations, nested
+blocks, closures, and range loops so locally shadowed identifiers do not
+trigger false positives while unshadowed global calls and mutations are
+rejected. Skip package-level generator checks for external test packages
+and include unit tests covering both violations and valid shadowing.
 ```
 </details>
 
 <details>
-<summary><strong>PR #385 — <code>perf-edgequery-maxresults-pruning</code></strong> (<code>3ef318f</code>) — s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1</summary>
+<summary><strong><code>fix-cap-cell-union-bound-empty</code></strong> (from #382, <code>3abf74d</code>) — s2: return empty CellUnionBound for empty Cap</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/385
-- **Branch**: [`perf-edgequery-maxresults-pruning`](https://github.com/rsned/geo/tree/perf-edgequery-maxresults-pruning)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 604 insertions(+), 187 deletions(-)
-- **Current Title**: `s2: tighten EdgeQuery distanceLimit for bounded MaxResults > 1`
+- **Branch**: [`fix-cap-cell-union-bound-empty`](https://github.com/rsned/geo/tree/fix-cap-cell-union-bound-empty)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 10 insertions(+)
+- **Notes**: Standalone off `master`; fixes `EmptyCap().CellUnionBound()` returning 4 level-29 cells
+- **Title**: `s2: return empty CellUnionBound for empty Cap`
 
 ```text
-Previously EdgeQuery.addResult only tightened e.distanceLimit when
-MaxResults == 1, causing any bounded top-K query (1 < MaxResults <
-maxQueryResults) to scan the entire ShapeIndex without priority-queue
-pruning and sort all edges at the end.
+Cap.CellUnionBound previously fell through to computing vertex neighbors
+even when the cap was empty, returning a non-empty covering for empty
+caps (and for empty loops and polygons that delegate to it).
 
-This change:
-- Keeps MaxResults == 1 in-place (O(1) space, no post-sort).
-- For 1 < MaxResults <= 64, maintains a sorted deduplicated slice in
-  e.results (zero extra map allocations) and tightens e.distanceLimit to
-  results[K-1].distance - maxError once K results are found.
-- For 64 < MaxResults < maxQueryResults, maintains a bounded max-heap in
-  e.results (root at index 0 is the K-th worst result) with a reused
-  resultSet map for O(1) deduplication and O(1) limit tightening.
-- Preserves caller-owned slice semantics across repeated FindEdges calls.
-
-Benchmarks on a 3,072-edge fractal loop (3-run medians, AMD EPYC 7B13,
--benchtime=200ms):
-- ClosestEdgeQuery/k=1:    10.7 us ->  9.3 us (-12.9%, 1.15x; 1,854 B ->  1,477 B)
-- ClosestEdgeQuery/k=5:  2137.8 us -> 14.4 us (-99.3%, 148x; 488,057 B ->  2,528 B; 15,262 -> 173 allocs)
-- ClosestEdgeQuery/k=10: 2073.0 us -> 17.8 us (-99.1%, 116x; 488,053 B ->  3,320 B; 15,262 -> 220 allocs)
-- ClosestEdgeQuery/k=100:2143.7 us -> 76.3 us (-96.4%,  28x; 488,052 B -> 14,524 B; 15,262 -> 714 allocs)
-- FurthestEdgeQuery/k=5: 2067.1 us -> 21.4 us (-99.0%,  97x; 483,634 B ->  3,607 B; 14,720 -> 264 allocs)
-- FurthestEdgeQuery/k=100:1972.0 us -> 91.3 us (-95.4%, 22x; 483,634 B -> 16,450 B; 14,720 -> 889 allocs)
+Return nil early when the cap is empty, matching the C++ reference, and
+add a regression test verifying that an empty cap produces an empty cell
+union bound.
 ```
 </details>
 
 <details>
-<summary><strong>PR #386 — <code>fix-cell-distance-to-edge-flake</code></strong> (<code>c778155</code>) — s2: fix TestCellDistanceToEdge near-Pi tolerance flake (#120)</summary>
+<summary><strong><code>test-edge-query-equivalence-and-reset</code></strong> (from #383, <code>e0ddcde</code>) — s2: add EdgeQuery brute-force equivalence and Reset tests</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/386
-- **Branch**: [`fix-cell-distance-to-edge-flake`](https://github.com/rsned/geo/tree/fix-cell-distance-to-edge-flake)
-- **Base**: `master` (`6f3754a`) | **Diffstat**: 1 file changed, 27 insertions(+), 5 deletions(-)
-- **Current Title**: `s2: fix TestCellDistanceToEdge near-Pi tolerance flake (#120)`
+- **Branch**: [`test-edge-query-equivalence-and-reset`](https://github.com/rsned/geo/tree/test-edge-query-equivalence-and-reset)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 193 insertions(+)
+- **Notes**: Standalone off `master`; `> 30`-edge non-vacuous `Reset()` test, no global RNG leak
+- **Title**: `s2: add EdgeQuery brute-force equivalence and Reset tests`
 
 ```text
-TestCellDistanceToEdge failed ~0.24% of runs (12/5000 in a 5M-case sweep)
-with identical antipodal errors (179.9999976 vs 180.0000000 deg, a 4.215e-8
-rad difference exceeding the 3e-8 heuristic).
+Indexed edge queries over more than thirty edges use a cached cell
+covering and priority-queue traversal that can diverge from brute-force
+evaluation or return stale results after the underlying index is rebuilt
+if cached state is not cleared.
 
-Near Pi (length2 ~= 4), normalizing cell vertices in UVW order
-(Cell.Distance -> vertexChordDist2) versus XYZ order (Cell.Vertex in
-minDistanceToEdgeBruteForce) can differ by a few ULPs (e.g.
-3.9999999999999987 vs 4.0). Because d(2*asin(sqrt(x)/2))/dx diverges at
-x = 4, even errors well inside ChordAngle.MaxPointError()
-(18*eps ~= 4e-15, mapping to sqrt(18*eps) ~= 6.32e-8 rad) exceed 3e-8.
-
-Changes:
-- Update TestCellDistanceToEdge's > Pi/2 tolerance from 3e-8 to 7e-8 to
-  match s1.ChordAngle.MaxPointError() near Pi, and remove the Issue #120
-  TODO comments.
-- Add deterministic TestCellDistanceToEdgeNearAntipodal covering an exact
-  failing level-28 antipodal case in both ChordAngle and s1.Angle space.
-
-Verified with 10,000 runs (10M random cell/edge checks) plus -race: 0/10,000
-failures (down from 12/5,000 on master).
+Add deterministic brute-force equivalence tests for both closest and
+furthest edge queries across regular loops, multi-loop polygons, and
+point clouds comparing full result structs, along with Reset tests over
+indexes above the brute-force threshold verifying observable query
+results after predicate calls and index mutations.
 ```
 </details>
 
 <details>
-<summary><strong>PR #387 — <code>phase4-perf-encode-zero-reflection</code></strong> (<code>b2b4dee</code>) — s2: eliminate encoding/binary reflection in encoder and decoder</summary>
+<summary><strong><code>test-snapper-separation-bounds</code></strong> (from #383, <code>d698235</code>) — s2: add Snapper separation bound tests</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/387
-- **Branch**: [`phase4-perf-encode-zero-reflection`](https://github.com/rsned/geo/tree/phase4-perf-encode-zero-reflection)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 434 insertions(+), 208 deletions(-)
-- **Current Title**: `s2: eliminate encoding/binary reflection in encoder and decoder`
+- **Branch**: [`test-snapper-separation-bounds`](https://github.com/rsned/geo/tree/test-snapper-separation-bounds)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 1 file changed, 73 insertions(+)
+- **Notes**: Standalone off `master`; covers minimum & larger `snapRadius`
+- **Title**: `s2: add Snapper separation bound tests`
 
 ```text
-Replace binary.Write / binary.Read reflection calls and per-byte []byte{x}
-allocations across encoder.write* and decoder.read* with direct
-binary.LittleEndian.PutUint* / Uint* and io.ByteWriter / io.ByteReader fast
-paths, while keeping a lazily allocated reusable buffer slice so the
-encoder and decoder structs themselves remain stack-allocated.
+The vertex and edge-vertex separation bound methods on CellIDSnapper and
+IntLatLngSnapper had no unit test coverage across cell levels, integer
+exponents, or snap radii larger than the per-level minimum.
 
-Add bit-exact wire-format verification against encoding/binary in
-s2/encode_codec_test.go.
-
-Measured benchmarks (AMD EPYC 7B13, -benchtime=100ms -count=5, medians):
-- Encode/Polyline256:            24747 ->   5292 ns/op (-78.6%, 4.7x),  6152 ->    16 B/op ( 770 -> 1 alloc)
-- Encode/Loop256:                24641 ->   5646 ns/op (-77.1%, 4.4x),  6200 ->    16 B/op ( 777 -> 1 alloc)
-- Encode/CellUnion100:            3187 ->  784.1 ns/op (-75.4%, 4.1x),   816 ->    16 B/op ( 102 -> 1 alloc)
-- Encode/Rect:                   150.4 ->   60.0 ns/op (-60.1%, 2.5x),    40 ->    16 B/op (   5 -> 1 alloc)
-- Encode/Cap:                    129.1 ->   54.8 ns/op (-57.5%, 2.4x),    32 ->    16 B/op (   4 -> 1 alloc)
-- Encode/Point:                  120.5 ->   52.9 ns/op (-56.1%, 2.3x),    32 ->    16 B/op (   4 -> 1 alloc)
-- Encode/Polygon1024Lossless:   186251 -> 103186 ns/op (-44.6%, 1.8x),  3092 -> 3 allocs
-- Encode/Polygon1024Compressed: 129834 -> 103513 ns/op (-20.3%),        1049 -> 5 allocs
-- EncodePointsCompressed/16384: 783336 -> 398750 ns/op (-49.1%, 2.0x)
-- Decode/CellUnion100:            4317 ->   1902 ns/op (-55.9%, 2.3x),  1712 ->   904 B/op ( 103 -> 2 allocs)
-- Decode/Point:                   93.7 ->   62.9 ns/op (-32.9%),          16 ->     8 B/op (   2 -> 1 alloc)
-- Decode/CellID:                  40.1 ->   33.4 ns/op (-16.8%)
-- Decode/Cap:                     80.0 ->   71.3 ns/op (-10.9%)
-- RectDecode:                     90.8 ->   80.3 ns/op (-11.6%)
+Add analytic bound tests verifying minimum vertex separation and minimum
+edge-vertex separation invariants for every valid cell level and integer
+exponent, covering both minimum snap radii and larger snap radii up to
+the maximum supported radius.
 ```
 </details>
 
 <details>
-<summary><strong>PR #388 — <code>phase4-perf-regioncoverer-and-cell-distance</code></strong> (<code>3c139b2</code>) — s2: optimize RegionCoverer covering passes and Cell cell-to-cell distances</summary>
+<summary><strong><code>test-encode-io-errors</code></strong> (from #383, <code>152f70f</code>) — s2: add encoder and decoder I/O error propagation tests</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/388
-- **Branch**: [`phase4-perf-regioncoverer-and-cell-distance`](https://github.com/rsned/geo/tree/phase4-perf-regioncoverer-and-cell-distance)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 30 files changed, 505 insertions(+), 239 deletions(-)
-- **Current Title**: `s2: optimize RegionCoverer covering passes and Cell cell-to-cell distances`
+- **Branch**: [`test-encode-io-errors`](https://github.com/rsned/geo/tree/test-encode-io-errors)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 1 file changed, 157 insertions(+)
+- **Notes**: Standalone off `master`; public `Encode`/`Decode` error propagation
+- **Title**: `s2: add encoder and decoder I/O error propagation tests`
 
 ```text
-- s2/regioncoverer.go:
-  - Eliminate redundant Normalize/Denormalize passes in Covering,
-    InteriorCovering, CellUnion, and InteriorCellUnion (normalize once in
-    coveringInternal; denormalize once in Covering/InteriorCovering).
-  - Use cell.Children() in expandChildren instead of 4x CellFromCellID.
-  - Replace container/heap any-boxing priorityQueue with an inline typed
-    binary heap.
-- s2/cell.go:
-  - DistanceToCell(): add same-face UV facing-edge pruning (4 checks for
-    1D-separated cells, 12 for diagonally separated cells vs 32) and use
-    UpdateMinInteriorDistance on the second cross-face pass matching C++.
-  - MaxDistanceToCell(): check the 16 vertex-to-vertex pairs first and
-    return immediately when maxDist <= RightChordAngle (hemisphere convexity).
-- Add 10,000-pair randomized brute-force parity tests in
-  s2/cell_distance_test.go.
+The internal binary encoder and decoder record a sticky error to avoid
+repeating error checks at every field write or read, but public Encode
+and Decode paths lacked tests verifying that I/O errors propagate cleanly
+and short-circuit subsequent writes or reads.
 
-Measured benchmarks (AMD EPYC 7B13, -benchtime=100ms -count=5, medians):
-- CellDistanceToCellSameFace/level=10: 630.7 -> 251.0 ns/op (-60.2%, 2.5x)
-- CellDistanceToCellSameFace/level=20: 629.7 -> 249.9 ns/op (-60.3%, 2.5x)
-- CellDistanceToCellSameFace/level=30: 621.2 -> 252.2 ns/op (-59.4%, 2.5x)
-- CellDistanceToCell (arbitrary):      639.6 -> 470.6 ns/op (-26.4%, 1.4x)
-- CellMaxDistanceToCell:               885.1 -> 751.4 ns/op (-15.1%)
-- RegionCovererCoveringLoop/edges=256: 37341 -> 30201 ns/op (-19.1%)
-- RegionCovererCoveringLoop/edges=16k: 25157 -> 21186 ns/op (-15.8%)
-- RegionCovererCoveringLoop/edges=16:  55859 -> 49720 ns/op (-11.0%)
+Add table-driven tests over public geometry types exercising failing
+writers, truncated readers, and failing byte readers at stream start and
+mid-stream cut points, verifying that injected and EOF errors are
+returned and no further underlying writes or reads occur after a failure.
 ```
 </details>
 
 <details>
-<summary><strong>PR #389 — <code>promote-edge-vector-shape</code></strong> (<code>2632c3c</code>) — s2: promote EdgeVectorShape out of _test.go into exported API</summary>
+<summary><strong><code>test-public-api-parity-gaps</code></strong> (from #383, <code>f6bcb67</code>) — s1, r2, s2: add unit tests for uncovered public API methods</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/389
-- **Branch**: [`promote-edge-vector-shape`](https://github.com/rsned/geo/tree/promote-edge-vector-shape)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 30 files changed, 357 insertions(+), 276 deletions(-)
-- **Current Title**: `s2: promote EdgeVectorShape out of _test.go into exported API`
+- **Branch**: [`test-public-api-parity-gaps`](https://github.com/rsned/geo/tree/test-public-api-parity-gaps)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 9 files changed, 313 insertions(+)
+- **Notes**: Standalone off `master`; package-scoped `s1`/`r2`/`s2` tests
+- **Title**: `s1, r2, s2: add unit tests for uncovered public API methods`
 
 ```text
-Promotes EdgeVectorShape from s2/edge_vector_shape_test.go to s2/edge_vector_shape.go,
-matching C++ S2EdgeVectorShape (s2edge_vector_shape.h):
-- Exports EdgeVectorShape (useful zero value with default Dimension() == 1)
-- Adds EdgeVectorShapeFromPoints(a, b) and EdgeVectorShapeFromEdges(edges)
-- Adds SetDimension(dim) matching C++ set_dimension()
-- Consolidates tests into s2/edge_vector_shape_test.go (removing _test_test.go),
-  adding TestEdgeVectorShapeEdgeAccess and defensive-copy/ShapeIndex tests while
-  keeping unexported package-test aliases for zero conflict with other PRs.
+Several public methods across the interval, planar rectangle, and
+spherical geometry packages had no direct unit test coverage, leaving
+edge cases in inversion, multi-cell area and containment, cell space
+coordinates, edge predicates, undirected Hausdorff distance, and index
+iterator clearing unchecked.
+
+Add focused unit tests with literal expected oracles directly in each
+type's canonical test file covering interval inversion, planar rectangle
+upper-bound corners, polyline equality and chain indexing, multi-cell
+union areas and containment, cell and cell-ID coordinate bounds, shape
+edge comparisons and orientation helpers, symmetric rectangle Hausdorff
+distances, and cell-index contents iterator clearing.
 ```
 </details>
 
 <details>
-<summary><strong>PR #390 — <code>promote-s2textformat</code></strong> (<code>4ef3169</code>) — s2/s2textformat: add exported human-readable geometry parser and formatter</summary>
+<summary><strong><code>fuzz-s2-geometry-and-queries</code></strong> (from #384, <code>91fabff</code>) — s2: add geometry and query invariant fuzz targets</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/390
-- **Branch**: [`promote-s2textformat`](https://github.com/rsned/geo/tree/promote-s2textformat)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 981 insertions(+), 175 deletions(-)
-- **Current Title**: `s2/s2textformat: add exported human-readable geometry parser and formatter`
+- **Branch**: [`fuzz-s2-geometry-and-queries`](https://github.com/rsned/geo/tree/fuzz-s2-geometry-and-queries)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 385 insertions(+)
+- **Notes**: Standalone off `master`; all 6 targets pass 2s active fuzzing
+- **Title**: `s2: add geometry and query invariant fuzz targets`
 
 ```text
-Adds the s2/s2textformat subpackage (mirroring C++ namespace s2textformat
-and existing s2/s2intersect) so downstream Go callers can parse and format
-S2 test fixtures and debug dumps without copying s2/textformat_test.go:
-- Idiomatic error-returning parsers (ParseLatLngs, ParsePoint, ParsePoints,
-  ParseRect, ParseCellUnion, ParseLoop, ParsePolygon, ParsePolyline,
-  ParseLaxPolyline, ParseLaxPolygon, ParseShapeIndex) instead of panicking
-  or silently dropping malformed input
-- Fixes ParseRect("") to return s2.EmptyRect() rather than Null Island
-- Must* panic-on-error convenience wrappers for test code
-- Formatters (WriteLatLng/Point/Points, FormatLatLng/LatLngs/Point/Points,
-  FormatLoop, FormatPolyline, FormatLaxPolyline, FormatPolygon,
-  FormatShapeIndex with sparse/removed shape ID support)
+Core spherical predicates, edge operations, tessellation, region covering,
+and closest-edge queries rely on subtle floating-point and index invariants
+that hand-written unit tests rarely stress across degenerate or boundary
+configurations.
+
+Add Go fuzz targets and unit-vector/LatLng domain helpers checking sign and
+distance-comparison symmetries, crossing and intersection invariants on
+non-antipodal edges, segment distance and projection agreement, planar and
+spherical tessellation endpoints across the antimeridian, covering
+canonicality and containment, and indexed vs. brute-force closest-edge
+agreement above the brute-force edge threshold.
 ```
 </details>
 
 <details>
-<summary><strong>PR #391 — <code>phase5-polyline-simplifier</code></strong> (<code>e7178db</code>) — s2: add PolylineSimplifier matching modern C++ S2PolylineSimplifier</summary>
+<summary><strong><code>perf-cell-distance-to-cell</code></strong> (from #388, <code>ec3f7f9</code>) — s2: prune facing edges in Cell.DistanceToCell and MaxDistanceToCell</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/391
-- **Branch**: [`phase5-polyline-simplifier`](https://github.com/rsned/geo/tree/phase5-polyline-simplifier)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 29 files changed, 709 insertions(+), 175 deletions(-)
-- **Current Title**: `s2: add PolylineSimplifier matching modern C++ S2PolylineSimplifier`
+- **Branch**: [`perf-cell-distance-to-cell`](https://github.com/rsned/geo/tree/perf-cell-distance-to-cell)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 343 insertions(+), 16 deletions(-)
+- **Notes**: Standalone off `master`; radian-tolerance tests, coordinate with `#394`
+- **Title**: `s2: prune facing edges in Cell.DistanceToCell and MaxDistanceToCell`
 
 ```text
-- Implement PolylineSimplifier (NewPolylineSimplifier, Init, Src, Extend,
-  TargetDisc, AvoidDisc) from modern C++ s2polyline_simplifier.{h,cc}.
-- Includes deferred rangesToAvoid buffering + avoidRange so AvoidDisc calls
-  before the first non-containing TargetDisc preserve multi-gap angular
-  constraints, plus conservative spherical-trig error bounds and safe
-  handling of negative/antipodal radii.
-- Port all 8 C++ s2polyline_simplifier_test.cc tests (including
-  AvoidSeveralPoints and the 1,000-iteration Precision stress test), add
-  edge-case tests, and add BenchmarkPolylineSimplifier (1,024-vertex loop:
-  ~119.6 us/op, 0 B/op, 0 allocs/op).
+Cell.DistanceToCell previously tested all 32 vertex-to-edge pairs even for
+disjoint cells on the same cube face, and re-checked all 16 vertex-to-vertex
+endpoints on the second pass. Cell.MaxDistanceToCell likewise ran all 32
+full edge checks even when the two cells lie within a single hemisphere.
+
+Because each cube face is geodesically convex, disjoint same-face cells
+only need to test their facing edges (4 checks for single-axis separation
+and 12 for diagonal separation). On cross-face pairs, the second pass now
+uses UpdateMinInteriorDistance since all vertex-to-vertex endpoints were
+already evaluated on the first pass.
+
+In MaxDistanceToCell, evaluate the 16 vertex-to-vertex pairs first and
+return immediately when the maximum is at most pi/2, since convexity
+guarantees the maximum is attained at a vertex pair. When the maximum
+exceeds pi/2, the fallback still runs the 32 edge checks using the vertex
+maximum as its initial lower bound, trading 16 extra squared-distance
+checks on > pi/2 pairs to avoid all edge-distance work on <= pi/2 pairs.
 ```
 </details>
 
 <details>
-<summary><strong>PR #392 — <code>phase5-hausdorff-distance-query</code></strong> (<code>f142b18</code>) — s2: add EdgeQuery.Project/FindEdge/Edge and HausdorffDistanceQuery</summary>
+<summary><strong><code>s2-shapeindex-num-shape-ids</code></strong> (from #390, <code>5eb25c8</code>) — s2: export ShapeIndex.NumShapeIDs</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/392
-- **Branch**: [`phase5-hausdorff-distance-query`](https://github.com/rsned/geo/tree/phase5-hausdorff-distance-query)
-- **Base**: `37a82b3` (1 commits over `master`) | **Diffstat**: 30 files changed, 747 insertions(+), 179 deletions(-)
-- **Current Title**: `s2: add EdgeQuery.Project/FindEdge/Edge and HausdorffDistanceQuery`
+- **Branch**: [`s2-shapeindex-num-shape-ids`](https://github.com/rsned/geo/tree/s2-shapeindex-num-shape-ids)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 58 insertions(+)
+- **Notes**: Included as parent commit of `#390` (or can merge first independently)
+- **Title**: `s2: export ShapeIndex.NumShapeIDs`
 
 ```text
-- s2/edge_query.go:
-  - Export FindEdge(target), Edge(r), and Project(p, r) matching C++
-    S2ClosestEdgeQuery::FindClosestEdge / GetEdge / Project.
-- s2/hausdorff_distance_query.go:
-  - Implement HausdorffDistanceQuery, HausdorffDistanceQueryOptions,
-    DirectedHausdorffResult, and HausdorffResult matching modern C++
-    s2hausdorff_distance_query.{h,cc}: DirectedResult, DirectedDistance,
-    IsDirectedDistanceLess, Result, Distance, and IsDistanceLess.
-  - Uses CompareDistance lower-bound pruning against the previous closest
-    projected source point, handles nil/empty/full/removed shapes safely,
-    and visits vertices across 0D/1D/2D shapes via Shape.Edge.
-- s2/hausdorff_distance_query_test.go:
-  - Port all C++ s2hausdorff_distance_query_test.cc tests (polylines,
-    point vectors, overlapping polygons with/without interiors, whole
-    world / full polygon cases), plus EdgeQuery.Project tests and
-    BenchmarkHausdorffDistanceQueryPolygons (~1.59 ms/op for two 256-vertex
-    polygons).
+Callers outside package s2 need to iterate over all shapes in a ShapeIndex
+in ascending ID order without assuming IDs are contiguous after removals or
+scanning until Len() non-nil entries are found (which stalls if a nil shape
+is present).
+
+Expose the upper bound on assigned shape IDs matching C++
+S2ShapeIndex::num_shape_ids(), together with unit tests covering empty,
+added, removed, and reset states.
 ```
 </details>
 
 <details>
-<summary><strong>PR #393 — <code>docs-update-parity-status</code></strong> (<code>ccffef9</code>) — docs: update README.md C++ parity status table to match master</summary>
+<summary><strong><code>s2-edge-query-find-edge-project</code></strong> (from #392, <code>8d27c99</code>) — s2: export EdgeQuery.FindEdge, Edge, and Project</summary>
 
-- **PR URL**: https://github.com/golang/geo/pull/393
-- **Branch**: [`docs-update-parity-status`](https://github.com/rsned/geo/tree/docs-update-parity-status)
-- **Base**: `master` (`6f3754a`) | **Diffstat**: 1 file changed, 14 insertions(+), 12 deletions(-)
-- **Current Title**: `docs: update README.md C++ parity status table to match master`
-
-```text
-Audits the C++ parity matrix in README.md against the actual packages
-and exported types on master:
-- S2EdgeVector -> S2EdgeVectorShape (not yet on master)
-- S2ShapeIndexRegion -> 🟡 (partial implementation on master)
-- IdSetLexicon, SequenceLexicon -> 🟡 (internal); fix typo ValueSetLexicon -> ValueLexicon
-- S2BuilderUtil_* -> 🟡 (Snapper implementations on master)
-- Matrix3x3 -> 🟡 (internal in s2); S2Testing, S2TextFormat -> 🟡 (test helpers only)
-- Clarify Encode/Decode coverage for core types vs. zero-copy Encoded* types.
-```
-</details>
-
-<details>
-<summary><strong>PR #394 — <code>perf-cap-and-cell-distance</code></strong> (<code>0d9d501</code>) — s2: optimize Cap.IntersectsCell, Cell.Vertex, and Cell.Distance</summary>
-
-- **PR URL**: https://github.com/golang/geo/pull/394
-- **Branch**: [`perf-cap-and-cell-distance`](https://github.com/rsned/geo/tree/perf-cap-and-cell-distance)
-- **Base**: `master` (`6f3754a`) | **Diffstat**: 2 files changed, 102 insertions(+), 59 deletions(-)
-- **Current Title**: `s2: optimize Cap.IntersectsCell, Cell.Vertex, and Cell.Distance`
+- **Branch**: [`s2-edge-query-find-edge-project`](https://github.com/rsned/geo/tree/s2-edge-query-find-edge-project)
+- **Base**: `master` (`6f3754a`) | **Diffstat**: 3 files changed, 195 insertions(+), 4 deletions(-)
+- **Notes**: Included as parent commit of `#392` (or can merge first independently)
+- **Title**: `s2: export EdgeQuery.FindEdge, Edge, and Project`
 
 ```text
-Addresses two major Go-vs-C++ benchmark hotspots identified in our
-3-way sweep:
+Callers building higher-level spatial queries (such as discrete Hausdorff
+distance) need single-result edge lookup, result-to-edge resolution, and
+point projection onto matched closest edges or polygon interiors, matching
+C++ S2ClosestEdgeQuery::FindClosestEdge, GetEdge, and Project.
 
-1. Cap.intersects (s2/cap.go):
-   - Use cell.EdgeRaw(k) instead of cell.Edge(k), matching C++ S2Cap::Intersects
-     and the existing comment explaining why Norm2() is required because the edge
-     normal is unnormalized. Eliminates up to 4 vector normalizations per call.
-
-2. Cell.Vertex / VertexRaw and Cell.Distance / BoundaryDistance / MaxDistance
-   (s2/cell.go):
-   - Replace double c.uv.Vertices() array construction in VertexRaw with a direct
-     switch on k, and normalize directly from (u, v, 1) in Vertex.
-   - Replace value-copied Cell receiver helpers (uEdgeIsClosest, vEdgeIsClosest,
-     vertexChordDist2) with compact inlineable scalar helpers (cornerChordDist2,
-     uEdgeIsClosest, vEdgeIsClosest) that reuse u^2/v^2 across all 4 corners and
-     avoid per-corner PointFromCoords/ChordAngleBetweenPoints call overhead.
-
-benchstat (-count=6, -benchtime=200ms, AMD EPYC 7B13):
-- CapIntersectsCell/kind=small:      190.7 ns -> 96.23 ns (-49.5%, 0 allocs)
-- CapIntersectsCell/kind=bulging:    173.4 ns -> 85.59 ns (-50.6%, 0 allocs)
-- CapIntersectsCell/kind=hemisphere: 125.4 ns -> 59.64 ns (-52.4%, 0 allocs)
-- Cell.Distance:                     63.51 ns -> 28.08 ns (-55.8%, 0 allocs)
-- Cell.BoundaryDistance:             64.44 ns -> 29.13 ns (-54.8%, 0 allocs)
-- Cell.MaxDistance:                  93.12 ns -> 39.80 ns (-57.3%, 0 allocs)
+Export these three methods on EdgeQuery with documented preconditions
+(including closest-edge-only usage for projection and interior result
+semantics) and unit tests covering closest and furthest queries, empty and
+distance-limited results, option preservation, multi-shape lookups, and
+edge/endpoint/interior/point projection.
 ```
 </details>
 
 ---
 
-## 4. Unopened Feature / Perf / CI Branches (21 Branches — Saved on Fork, No PRs Yet)
+## 5. Unopened Feature / Perf / CI Branches (21 Branches — Saved on Fork, No PRs Yet)
 
-All 21 branches below are pushed to `origin` (`rsned/geo`) for safekeeping. They will go through the strict `/review` + split + commit-description gate before any PRs are opened.
+All branches below are backed up on `origin` (`rsned/geo`) and queued for strict `/review` + split before opening PRs.
 
 | Branch | SHA | Commits | Base | Diffstat | Current Title | Notes |
 | :--- | :--- | ---: | :--- | :--- | :--- | :--- |
@@ -1803,11 +2248,11 @@ All 21 branches below are pushed to `origin` (`rsned/geo`) for safekeeping. They
 | [`phase5-multi-operation`](https://github.com/rsned/geo/tree/phase5-multi-operation) | `be53c5b` | 7 | stacked on `phase5-winding-and-buffer-operation` (`63a40eb`) | 20 files changed, 10298 insertions(+) | `s2: implement MultiOperation for N-way polygon booleans` | Stacked on `phase5-winding-and-buffer-operation` |
 | [`phase5-point-index-and-closest-query`](https://github.com/rsned/geo/tree/phase5-point-index-and-closest-query) | `8f0148f` | 1 | `master` (`6f3754a`) | 4 files changed, 1256 insertions(+) | `s2: add zero-dependency generic PointIndex[T] and ClosestPointQuery[T]` | Saved on fork; pending strict `/review` before opening PR |
 | [`phase5-polygon-complement-and-distance`](https://github.com/rsned/geo/tree/phase5-polygon-complement-and-distance) | `9ca9c47` | 1 | `master` (`6f3754a`) | 3 files changed, 334 insertions(+), 1 deletion(-) | `s2: add Loop.Clone, Polygon.Clone, PolygonFromComplement, DistanceToPoint, and Project` | Saved on fork; pending strict `/review` before opening PR |
-| [`phase5-shapeindex-buffered-region`](https://github.com/rsned/geo/tree/phase5-shapeindex-buffered-region) | `14b6d2b` | 2 | stacked on `phase3-shapeindex-region` (`2ea687f`) | 31 files changed, 1291 insertions(+), 209 deletions(-) | `s2: implement ShapeIndexBufferedRegion` | Stacked on `phase3-shapeindex-region` (`#380`) |
+| [`phase5-shapeindex-buffered-region`](https://github.com/rsned/geo/tree/phase5-shapeindex-buffered-region) | `14b6d2b` | 2 | `2ea687f` (2 commits over `master`) | 31 files changed, 1291 insertions(+), 209 deletions(-) | `s2: implement ShapeIndexBufferedRegion` | Stacked on `phase3-shapeindex-region` (`#380` — rebase onto new `#380` before opening) |
 | [`phase5-value-lexicon`](https://github.com/rsned/geo/tree/phase5-value-lexicon) | `5c021bb` | 1 | `master` (`6f3754a`) | 2 files changed, 674 insertions(+) | `s2: implement generic ValueLexicon and CustomValueLexicon` | Saved on fork; pending strict `/review` before opening PR |
 | [`phase5-winding-and-buffer-operation`](https://github.com/rsned/geo/tree/phase5-winding-and-buffer-operation) | `63a40eb` | 6 | stacked on `phase5-builder-layers` (`a2f54e5`) | 18 files changed, 8836 insertions(+) | `s2: add LaxPolygonLayer, WindingOperation, and BufferOperation (Tier 3A)` | Saved on fork; pending strict `/review` before opening PR |
 
-### Current Titles & Bodies for Unopened Branches
+### Current Titles & Bodies
 
 <details>
 <summary><strong><code>bench-phase2d-ci-and-benchstat-harness</code></strong> (<code>d2dd6fa</code>) — ci,cmd/gbench2go: add benchmark smoke workflow and C++/Java-to-Go benchstat converter</summary>
@@ -2318,8 +2763,8 @@ Adds missing Polygon and Loop utility methods matching C++ S2Polygon:
 <summary><strong><code>phase5-shapeindex-buffered-region</code></strong> (<code>14b6d2b</code>) — s2: implement ShapeIndexBufferedRegion</summary>
 
 - **Branch**: [`phase5-shapeindex-buffered-region`](https://github.com/rsned/geo/tree/phase5-shapeindex-buffered-region)
-- **Base**: stacked on `phase3-shapeindex-region` (`2ea687f`) | **Diffstat**: 31 files changed, 1291 insertions(+), 209 deletions(-)
-- **Notes**: Stacked on `phase3-shapeindex-region` (`#380`)
+- **Base**: `2ea687f` (2 commits over `master`) | **Diffstat**: 31 files changed, 1291 insertions(+), 209 deletions(-)
+- **Notes**: Stacked on `phase3-shapeindex-region` (`#380` — rebase onto new `#380` before opening)
 - **Commits**:
   - `2ea687f` `s2: complete ShapeIndexRegion Region implementation and fix concurrent-read race`
   - `14b6d2b` `s2: implement ShapeIndexBufferedRegion`
@@ -2376,7 +2821,7 @@ Implements the Tier 3A constructive geometry stack on S2Builder:
 
 ---
 
-## 5. Recently Merged & Legacy Open PRs (Reference)
+## 6. Recently Merged & Legacy Open PRs (Reference)
 
 | PR | Branch | State | Title |
 | :--- | :--- | :--- | :--- |
