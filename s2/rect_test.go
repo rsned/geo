@@ -202,6 +202,10 @@ func TestRectVertex(t *testing.T) {
 		{r1, 1, LatLng{0, 0}},
 		{r1, 2, LatLng{math.Pi / 2, 0}},
 		{r1, 3, LatLng{math.Pi / 2, math.Pi}},
+		{r1, -1, LatLng{math.Pi / 2, math.Pi}},
+		{r1, -5, LatLng{math.Pi / 2, math.Pi}},
+		{r1, 4, LatLng{0, math.Pi}},
+		{r1, 5, LatLng{0, 0}},
 	}
 
 	for _, test := range tests {
@@ -436,7 +440,44 @@ func TestRectCapBound(t *testing.T) {
 	}
 	for _, test := range tests {
 		if got := test.r.CapBound(); !test.want.ApproxEqual(got) {
-			t.Errorf("%v.CapBound() was %v, want %v", test.r, got, test.want)
+			t.Errorf("%v.CapBound() = %v, want %v", test.r, got, test.want)
+		}
+	}
+
+	// Ensure hemispheres are bounded conservatively with the (1 + 2*eps) factor.
+	hemiRect := rectFromDegrees(-10, -100, 0, 100)
+	if got := hemiRect.CapBound(); got.radius < s1.RightChordAngle {
+		t.Errorf("%v.CapBound().radius = %v, want >= %v", hemiRect, got.radius, s1.RightChordAngle)
+	}
+
+	// Polar cap bound must include the (1 + 2*eps) expansion factor.
+	polarRect := rectFromDegrees(88, -80, 89, 80)
+	wantPolarAngle := s1.Angle((1 + 2*machineEpsilon64) * (math.Pi/2 - polarRect.Lat.Lo))
+	if got, want := polarRect.CapBound().radius, s1.ChordAngleFromAngle(wantPolarAngle); got != want {
+		t.Errorf("%v.CapBound().radius = %g, want %g", polarRect, got, want)
+	}
+
+	// Antimeridian-crossing rect spanning <= 180 degrees should use the tighter
+	// midpoint cap and contain all four vertices.
+	antiRect := rectFromDegrees(-10, 170, 50, -170)
+	antiCap := antiRect.CapBound()
+	for k := range 4 {
+		v := PointFromLatLng(antiRect.Vertex(k))
+		if !antiCap.ContainsPoint(v) {
+			t.Errorf("%v.CapBound().ContainsPoint(Vertex(%d)) = false, want true", antiRect, k)
+		}
+	}
+	if antiCap.Radius() > 45*s1.Degree {
+		t.Errorf("%v.CapBound().Radius() = %v, want <= 45 deg", antiRect, antiCap.Radius())
+	}
+
+	// Asymmetric rect must contain all four vertices, not only Lo() and Hi().
+	asymRect := rectFromDegrees(10, 0, 50, 90)
+	asymCap := asymRect.CapBound()
+	for k := range 4 {
+		v := PointFromLatLng(asymRect.Vertex(k))
+		if !asymCap.ContainsPoint(v) {
+			t.Errorf("%v.CapBound().ContainsPoint(Vertex(%d)) = false, want true", asymRect, k)
 		}
 	}
 }
@@ -829,6 +870,24 @@ func TestRectIntersectsLatEdge(t *testing.T) {
 			lngLo: 2.3608609 * s1.Radian,
 			lngHi: 2.3614230 * s1.Radian,
 			want:  true,
+		},
+		// Near-meridional edges passing very close to a pole where unnormalized
+		// x.Z rounds above 1.0 must not report false crossings at +/-90 degrees.
+		{
+			a:     PointFromLatLng(LatLngFromDegrees(82.5, 1)),
+			b:     PointFromLatLng(LatLngFromDegrees(82.5, -178.99999)),
+			lat:   northPoleLat,
+			lngLo: -math.Pi * s1.Radian,
+			lngHi: math.Pi * s1.Radian,
+			want:  false,
+		},
+		{
+			a:     Point{PointFromLatLng(LatLngFromDegrees(82.5, 1)).Mul(-1)},
+			b:     Point{PointFromLatLng(LatLngFromDegrees(82.5, -178.99999)).Mul(-1)},
+			lat:   southPoleLat,
+			lngLo: -math.Pi * s1.Radian,
+			lngHi: math.Pi * s1.Radian,
+			want:  false,
 		},
 	}
 

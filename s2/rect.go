@@ -95,11 +95,12 @@ func (r Rect) IsFull() bool { return r.Lat.Equal(validRectLatRange) && r.Lng.IsF
 func (r Rect) IsPoint() bool { return r.Lat.Lo == r.Lat.Hi && r.Lng.Lo == r.Lng.Hi }
 
 // Vertex returns the i-th vertex of the rectangle (i = 0,1,2,3) in CCW order
-// (lower left, lower right, upper right, upper left).
+// (lower left, lower right, upper right, upper left). For convenience, the
+// argument is reduced modulo 4 to the range [0..3].
 func (r Rect) Vertex(i int) LatLng {
 	var lat, lng float64
 
-	switch i {
+	switch i & 3 {
 	case 0:
 		lat = r.Lat.Lo
 		lng = r.Lng.Lo
@@ -256,14 +257,19 @@ func (r Rect) CapBound() Cap {
 		poleZ = 1
 		poleAngle = math.Pi/2 - r.Lat.Lo
 	}
-	poleCap := CapFromCenterAngle(Point{r3.Vector{X: 0, Y: 0, Z: poleZ}}, s1.Angle(poleAngle)*s1.Radian)
+	// Ensure that the bounding cap is conservative taking into account errors
+	// in the arithmetic above and the Angle/ChordAngle conversion.
+	poleCap := CapFromCenterAngle(Point{r3.Vector{X: 0, Y: 0, Z: poleZ}}, s1.Angle((1+2*machineEpsilon64)*poleAngle)*s1.Radian)
 
 	// For bounding rectangles that span 180 degrees or less in longitude, the
 	// maximum cap size is achieved at one of the rectangle vertices.  For
 	// rectangles that are larger than 180 degrees, we punt and always return a
 	// bounding cap centered at one of the two poles.
-	if math.Remainder(r.Lng.Hi-r.Lng.Lo, 2*math.Pi) >= 0 && r.Lng.Hi-r.Lng.Lo <= math.Pi {
-		midCap := CapFromPoint(PointFromLatLng(r.Center())).AddPoint(PointFromLatLng(r.Lo())).AddPoint(PointFromLatLng(r.Hi()))
+	if r.Lng.Length() <= math.Pi {
+		midCap := CapFromPoint(PointFromLatLng(r.Center()))
+		for k := range 4 {
+			midCap = midCap.AddPoint(PointFromLatLng(r.Vertex(k)))
+		}
 		if midCap.Height() < poleCap.Height() {
 			return midCap
 		}
@@ -318,6 +324,12 @@ func (r Rect) CellUnionBound() []CellID {
 func intersectsLatEdge(a, b Point, lat s1.Angle, lng s1.Interval) bool {
 	// Unfortunately, lines of constant latitude are curves on
 	// the sphere. They can intersect a straight edge in 0, 1, or 2 points.
+	// A latitude of +/-90 degrees is a single point (the pole) and is never
+	// reported as intersected; without this guard, rounding in x.Z > 1 can
+	// report false crossings for edges passing very close to a pole.
+	if math.Abs(lat.Radians()) >= math.Pi/2 {
+		return false
+	}
 
 	// First, compute the normal to the plane AB that points vaguely north.
 	z := Point{a.PointCross(b).Normalize()}
