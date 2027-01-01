@@ -853,11 +853,20 @@ func expandedByDistanceUV(uv r2.Rect, distance s1.Angle) r2.Rect {
 	maxU := math.Max(math.Abs(uv.X.Lo), math.Abs(uv.X.Hi))
 	maxV := math.Max(math.Abs(uv.Y.Lo), math.Abs(uv.Y.Hi))
 	sinDist := math.Sin(float64(distance))
-	return r2.Rect{
-		X: r1.Interval{Lo: expandEndpoint(uv.X.Lo, maxV, -sinDist),
-			Hi: expandEndpoint(uv.X.Hi, maxV, sinDist)},
-		Y: r1.Interval{Lo: expandEndpoint(uv.Y.Lo, maxU, -sinDist),
-			Hi: expandEndpoint(uv.Y.Hi, maxU, sinDist)}}
+	xInterv := r1.Interval{
+		Lo: expandEndpoint(uv.X.Lo, maxV, -sinDist),
+		Hi: expandEndpoint(uv.X.Hi, maxV, sinDist),
+	}
+	yInterv := r1.Interval{
+		Lo: expandEndpoint(uv.Y.Lo, maxU, -sinDist),
+		Hi: expandEndpoint(uv.Y.Hi, maxU, sinDist),
+	}
+	// r2.Rect requires both or neither dimension be empty; return r2.EmptyRect()
+	// when shrinking collapses either axis so boundary points are excluded.
+	if xInterv.IsEmpty() || yInterv.IsEmpty() {
+		return r2.EmptyRect()
+	}
+	return r2.Rect{X: xInterv, Y: yInterv}
 }
 
 // MaxTile returns the largest cell with the same RangeMin such that

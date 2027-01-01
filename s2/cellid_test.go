@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/golang/geo/r1"
 	"github.com/golang/geo/r2"
 	"github.com/golang/geo/s1"
 )
@@ -930,6 +931,41 @@ func TestCellIDExpandedByDistanceUV(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestCellIDExpandedByDistanceUVCollapseToEmpty(t *testing.T) {
+	tests := []struct {
+		name string
+		uv   r2.Rect
+		dist s1.Angle
+	}{
+		{
+			name: "collapse_x_axis",
+			uv:   r2.Rect{X: r1.Interval{Lo: 0.1, Hi: 0.11}, Y: r1.Interval{Lo: 0.1, Hi: 0.5}},
+			dist: -0.2 * s1.Radian,
+		},
+		{
+			name: "collapse_y_axis",
+			uv:   r2.Rect{X: r1.Interval{Lo: 0.1, Hi: 0.5}, Y: r1.Interval{Lo: 0.1, Hi: 0.11}},
+			dist: -0.2 * s1.Radian,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := expandedByDistanceUV(tc.uv, tc.dist)
+			if !got.IsValid() {
+				t.Errorf("expandedByDistanceUV(%v, %v).IsValid() = false (%v), want true", tc.uv, tc.dist, got)
+			}
+			if !got.IsEmpty() {
+				t.Errorf("expandedByDistanceUV(%v, %v).IsEmpty() = false (%v), want true", tc.uv, tc.dist, got)
+			}
+			corner := r2.Point{X: tc.uv.X.Lo, Y: tc.uv.Y.Lo}
+			if got.ContainsPoint(corner) {
+				t.Errorf("expandedByDistanceUV(%v, %v).ContainsPoint(%v) = true, want false", tc.uv, tc.dist, corner)
+			}
+		})
 	}
 }
 
