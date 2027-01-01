@@ -17,6 +17,7 @@ package s2
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -249,4 +250,168 @@ func BenchmarkEdgeCrosserChainCrossingSign(b *testing.B) {
 			crosser.ChainCrossingSign(p)
 		}
 	}
+}
+
+func BenchmarkEdgeCrosserConstruct(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+
+	b.Run("case=EdgeCrosser", func(b *testing.B) {
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			NewEdgeCrosser(pts[i&(batchSize-1)], pts[(i+1)&(batchSize-1)])
+			i++
+		}
+	})
+
+	b.Run("case=ChainEdgeCrosser", func(b *testing.B) {
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			NewChainEdgeCrosser(pts[i&(batchSize-1)], pts[(i+1)&(batchSize-1)], pts[(i+2)&(batchSize-1)])
+			i++
+		}
+	})
+}
+
+func BenchmarkEdgeCrosserCrossingSign(b *testing.B) {
+	// Ring buffer size matches C++ s2edge_crosser_test.cc (kNumPoints = 400).
+	const numPoints = 400
+	for _, kind := range []string{"0pct", "25pct", "collinear"} {
+		b.Run("case="+kind, func(b *testing.B) {
+			a, bb, pts := makeBenchmarkEdgeCrosserChain(kind, numPoints)
+			crosser := NewEdgeCrosser(a, bb)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				next := i + 1
+				if next == numPoints {
+					next = 0
+				}
+				crosser.CrossingSign(pts[i], pts[next])
+				i = next
+			}
+		})
+	}
+
+	b.Run("case=disconnected", func(b *testing.B) {
+		// Disconnected edges (c != prev d) force RestartAt on every call.
+		a, bb, pts := makeBenchmarkEdgeCrosserChain("25pct", numPoints)
+		crosser := NewEdgeCrosser(a, bb)
+		b.ReportAllocs()
+		i := 0
+		for b.Loop() {
+			c := pts[i]
+			d := pts[(i+3)%numPoints]
+			crosser.CrossingSign(c, d)
+			i += 2
+			if i >= numPoints {
+				i -= numPoints
+			}
+		}
+	})
+}
+
+func BenchmarkEdgeCrosserChain(b *testing.B) {
+	const numPoints = 400
+	for _, kind := range []string{"0pct", "25pct", "collinear"} {
+		b.Run("case="+kind, func(b *testing.B) {
+			a, bb, pts := makeBenchmarkEdgeCrosserChain(kind, numPoints)
+			crosser := NewChainEdgeCrosser(a, bb, pts[0])
+			b.ReportAllocs()
+			i := 1
+			for b.Loop() {
+				crosser.ChainCrossingSign(pts[i])
+				i++
+				if i == numPoints {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkEdgeCrosserEdgeOrVertexChainCrossing(b *testing.B) {
+	const numPoints = 400
+	for _, kind := range []string{"0pct", "25pct", "sharedVertex"} {
+		b.Run("case="+kind, func(b *testing.B) {
+			a, bb, pts := makeBenchmarkEdgeCrosserChain(kind, numPoints)
+			crosser := NewChainEdgeCrosser(a, bb, pts[0])
+			b.ReportAllocs()
+			i := 1
+			for b.Loop() {
+				crosser.EdgeOrVertexChainCrossing(pts[i])
+				i++
+				if i == numPoints {
+					i = 0
+				}
+			}
+		})
+	}
+}
+
+func makeBenchmarkEdgeCrosserChain(kind string, n int) (a, b Point, pts []Point) {
+	pts = make([]Point, n)
+	switch kind {
+	case "0pct":
+		// Fixed edge near north pole; chain entirely in southern hemisphere.
+		a = PointFromLatLng(LatLngFromDegrees(80, -10))
+		b = PointFromLatLng(LatLngFromDegrees(80, 10))
+		for i := range n {
+			lat := -40 + 10*math.Sin(float64(i)*0.3)
+			lng := -180 + 360*float64(i)/float64(n)
+			pts[i] = PointFromLatLng(LatLngFromDegrees(lat, lng))
+		}
+	case "25pct":
+		// Fixed edge along the equator; chain crosses back and forth across AB
+		// roughly 25% of steps and stays on one side for the rest.
+		a = PointFromLatLng(LatLngFromDegrees(0, -30))
+		b = PointFromLatLng(LatLngFromDegrees(0, 30))
+		for i := range n {
+			lng := -25 + 50*float64(i%20)/19.0
+			lat := 5.0
+			if (i/4)%2 == 1 {
+				lat = -5.0
+			}
+			pts[i] = PointFromLatLng(LatLngFromDegrees(lat, lng))
+		}
+	case "collinear":
+		// Fixed edge and chain both on the equator, mostly disjoint so the
+		// outward-tangent separation and exact fallback paths are exercised.
+		a = PointFromLatLng(LatLngFromDegrees(0, -10))
+		b = PointFromLatLng(LatLngFromDegrees(0, 10))
+		for i := range n {
+			lng := 20 + 60*float64(i)/float64(n)
+			if i%8 == 0 {
+				lng = -5 + 10*float64((i/8)%4)/3.0
+			}
+			pts[i] = PointFromLatLng(LatLngFromDegrees(0, lng))
+		}
+	case "sharedVertex":
+		// Chain periodically visits endpoints A and B to trigger MaybeCross / VertexCrossing.
+		a = PointFromLatLng(LatLngFromDegrees(0, -20))
+		b = PointFromLatLng(LatLngFromDegrees(0, 20))
+		for i := range n {
+			switch i % 4 {
+			case 0:
+				pts[i] = a
+			case 2:
+				pts[i] = b
+			default:
+				lat := 10.0
+				if i%8 > 4 {
+					lat = -10.0
+				}
+				pts[i] = PointFromLatLng(LatLngFromDegrees(lat, -15+30*float64(i%16)/15.0))
+			}
+		}
+	default:
+		panic("unknown benchmark edge crosser chain kind: " + kind)
+	}
+	return a, b, pts
 }

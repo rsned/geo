@@ -17,6 +17,7 @@ package s2
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r1"
@@ -449,5 +450,221 @@ func TestEdgeClippingClipEdge(t *testing.T) {
 				checkPointOnBoundary(t, bound.VertexIJ(1-ai, 1-aj), b, maxBound)
 			}
 		}
+	}
+}
+
+func BenchmarkClipEdge(b *testing.B) {
+	const batchSize = 256
+	type edge2D struct {
+		a, b r2.Point
+	}
+	clip := r2.Rect{X: r1.Interval{Lo: -0.5, Hi: 0.5}, Y: r1.Interval{Lo: -0.5, Hi: 0.5}}
+
+	cases := []struct {
+		name      string
+		wantMatch bool
+		makeEdge  func(rng *rand.Rand) edge2D
+	}{
+		{
+			name:      "disjoint",
+			wantMatch: false,
+			makeEdge: func(rng *rand.Rand) edge2D {
+				return edge2D{
+					a: r2.Point{X: randomUniformFloat64(0.6, 1.0, rng), Y: randomUniformFloat64(-1.0, 1.0, rng)},
+					b: r2.Point{X: randomUniformFloat64(0.6, 1.0, rng), Y: randomUniformFloat64(-1.0, 1.0, rng)},
+				}
+			},
+		},
+		{
+			name:      "intersecting",
+			wantMatch: true,
+			makeEdge: func(rng *rand.Rand) edge2D {
+				return edge2D{
+					a: r2.Point{X: randomUniformFloat64(-1.0, -0.6, rng), Y: randomUniformFloat64(-0.4, 0.4, rng)},
+					b: r2.Point{X: randomUniformFloat64(0.6, 1.0, rng), Y: randomUniformFloat64(-0.4, 0.4, rng)},
+				}
+			},
+		},
+		{
+			name:      "contained",
+			wantMatch: true,
+			makeEdge: func(rng *rand.Rand) edge2D {
+				return edge2D{
+					a: r2.Point{X: randomUniformFloat64(-0.4, 0.4, rng), Y: randomUniformFloat64(-0.4, 0.4, rng)},
+					b: r2.Point{X: randomUniformFloat64(-0.4, 0.4, rng), Y: randomUniformFloat64(-0.4, 0.4, rng)},
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		b.Run("case="+tc.name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			edges := make([]edge2D, batchSize)
+			for i := range edges {
+				edges[i] = tc.makeEdge(rng)
+			}
+			if _, _, ok := ClipEdge(edges[0].a, edges[0].b, clip); ok != tc.wantMatch {
+				b.Fatalf("BenchmarkClipEdge/case=%s: ClipEdge(%v, %v, %v) ok = %v, want %v", tc.name, edges[0].a, edges[0].b, clip, ok, tc.wantMatch)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				e := edges[i&(batchSize-1)]
+				ClipEdge(e.a, e.b, clip)
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkClipToPaddedFace(b *testing.B) {
+	const batchSize = 256
+	const maxAttempts = batchSize * 100
+	const padding = 0.01
+	type edge3D struct {
+		a, b Point
+		f    int
+	}
+
+	cases := []struct {
+		name      string
+		makeEdge  func(i int, rng *rand.Rand) edge3D
+		wantMatch func(e edge3D) bool
+	}{
+		{
+			name: "sameFace",
+			makeEdge: func(i int, rng *rand.Rand) edge3D {
+				f := i % NumFaces
+				a := Point{faceUVToXYZ(f, randomUniformFloat64(-0.8, 0.8, rng), randomUniformFloat64(-0.8, 0.8, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(f, randomUniformFloat64(-0.8, 0.8, rng), randomUniformFloat64(-0.8, 0.8, rng)).Normalize()}
+				return edge3D{a: a, b: bb, f: f}
+			},
+			wantMatch: func(e edge3D) bool {
+				_, _, ok := ClipToPaddedFace(e.a, e.b, e.f, padding)
+				return ok
+			},
+		},
+		{
+			name: "crossingFace",
+			makeEdge: func(_ int, rng *rand.Rand) edge3D {
+				a := Point{faceUVToXYZ(0, randomUniformFloat64(-0.5, 0.5, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(1, randomUniformFloat64(-0.5, 0.5, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				return edge3D{a: a, b: bb, f: 0}
+			},
+			wantMatch: func(e edge3D) bool {
+				_, _, ok := ClipToPaddedFace(e.a, e.b, e.f, padding)
+				return ok
+			},
+		},
+		{
+			name: "disjointFace",
+			makeEdge: func(_ int, rng *rand.Rand) edge3D {
+				// Place both endpoints on Face 1 with u in [0.6, 0.9] so the
+				// great circle misses padded Face 0 and triggers the
+				// !scaledN.intersectsFace() early reject.
+				a := Point{faceUVToXYZ(1, randomUniformFloat64(0.6, 0.9, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(1, randomUniformFloat64(0.6, 0.9, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				return edge3D{a: a, b: bb, f: 0}
+			},
+			wantMatch: func(e edge3D) bool {
+				normUVW := pointUVW(faceXYZtoUVW(e.f, e.a.PointCross(e.b)))
+				scaleUV := 1 + padding
+				scaledN := pointUVW{r3.Vector{X: scaleUV * normUVW.X, Y: scaleUV * normUVW.Y, Z: normUVW.Z}}
+				if scaledN.intersectsFace() {
+					return false
+				}
+				_, _, ok := ClipToPaddedFace(e.a, e.b, e.f, padding)
+				return !ok
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		b.Run("case="+tc.name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			edges := make([]edge3D, 0, batchSize)
+			for attempts := 0; len(edges) < batchSize && attempts < maxAttempts; attempts++ {
+				e := tc.makeEdge(len(edges), rng)
+				if tc.wantMatch(e) {
+					edges = append(edges, e)
+				}
+			}
+			if len(edges) < batchSize {
+				b.Fatalf("BenchmarkClipToPaddedFace/case=%s: generated %d/%d edges", tc.name, len(edges), batchSize)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				e := edges[i&(batchSize-1)]
+				ClipToPaddedFace(e.a, e.b, e.f, padding)
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkFaceSegments(b *testing.B) {
+	const batchSize = 256
+	const maxAttempts = batchSize * 100
+	type edge3D struct {
+		a, b Point
+	}
+
+	cases := []struct {
+		name      string
+		wantSpans int
+		makeEdge  func(rng *rand.Rand) edge3D
+	}{
+		{
+			name:      "sameFace",
+			wantSpans: 1,
+			makeEdge: func(rng *rand.Rand) edge3D {
+				a := Point{faceUVToXYZ(0, randomUniformFloat64(-0.8, 0.8, rng), randomUniformFloat64(-0.8, 0.8, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(0, randomUniformFloat64(-0.8, 0.8, rng), randomUniformFloat64(-0.8, 0.8, rng)).Normalize()}
+				return edge3D{a: a, b: bb}
+			},
+		},
+		{
+			name:      "twoFaces",
+			wantSpans: 2,
+			makeEdge: func(rng *rand.Rand) edge3D {
+				a := Point{faceUVToXYZ(0, randomUniformFloat64(-0.5, 0.5, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(1, randomUniformFloat64(-0.5, 0.5, rng), randomUniformFloat64(-0.5, 0.5, rng)).Normalize()}
+				return edge3D{a: a, b: bb}
+			},
+		},
+		{
+			name:      "threeFaces",
+			wantSpans: 3,
+			makeEdge: func(rng *rand.Rand) edge3D {
+				a := Point{faceUVToXYZ(0, randomUniformFloat64(-0.3, 0.3, rng), randomUniformFloat64(-0.3, 0.3, rng)).Normalize()}
+				bb := Point{faceUVToXYZ(3, randomUniformFloat64(-0.3, 0.3, rng), randomUniformFloat64(-0.3, 0.3, rng)).Normalize()}
+				return edge3D{a: a, b: bb}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		b.Run("spans="+tc.name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			edges := make([]edge3D, 0, batchSize)
+			for attempts := 0; len(edges) < batchSize && attempts < maxAttempts; attempts++ {
+				e := tc.makeEdge(rng)
+				if len(FaceSegments(e.a, e.b)) == tc.wantSpans {
+					edges = append(edges, e)
+				}
+			}
+			if len(edges) < batchSize {
+				b.Fatalf("BenchmarkFaceSegments/spans=%s: generated %d/%d edges with %d spans", tc.name, len(edges), batchSize, tc.wantSpans)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				e := edges[i&(batchSize-1)]
+				FaceSegments(e.a, e.b)
+				i++
+			}
+		})
 	}
 }
