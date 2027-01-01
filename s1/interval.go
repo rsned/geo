@@ -285,7 +285,7 @@ func (i Interval) Intersection(oi Interval) Interval {
 // AddPoint returns the interval expanded by the minimum amount necessary such
 // that it contains the given point "p" (an angle in the range [-π, π]).
 func (i Interval) AddPoint(p float64) Interval {
-	if math.Abs(p) > math.Pi {
+	if !(math.Abs(p) <= math.Pi) {
 		return i
 	}
 	if p == -math.Pi {

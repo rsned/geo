@@ -412,6 +412,10 @@ func TestAddPoint(t *testing.T) {
 		{full, []float64{0}, full},
 		{full, []float64{math.Pi}, full},
 		{full, []float64{-math.Pi}, full},
+		{empty, []float64{4.0, -4.0}, empty},
+		{empty, []float64{math.NaN()}, empty},
+		{quad1, []float64{math.NaN()}, quad1},
+		{quad1, []float64{math.Inf(1), math.Inf(-1)}, quad1},
 	}
 	for _, test := range tests {
 		got := test.interval
@@ -419,7 +423,8 @@ func TestAddPoint(t *testing.T) {
 			got = got.AddPoint(point)
 		}
 		want := test.want
-		if math.Abs(got.Lo-want.Lo) > 1e-15 || math.Abs(got.Hi-want.Hi) > 1e-15 {
+		// Use negated <= so NaN endpoints fail instead of silently passing.
+		if !(math.Abs(got.Lo-want.Lo) <= 1e-15) || !(math.Abs(got.Hi-want.Hi) <= 1e-15) {
 			t.Errorf("%v.AddPoint(%v) = %v, want %v", test.interval, test.points, got, want)
 		}
 	}
