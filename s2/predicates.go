@@ -666,7 +666,7 @@ func CompareDistance(x, y Point, r s1.ChordAngle) int {
 func triageCompareCosDistance(x, y Point, r2 float64) int {
 	cosXY, cosXYError := cosDistance(x, y)
 	cosR := 1.0 - 0.5*r2
-	cosRError := 2.0 * unitRoundoff64 * cosR
+	cosRError := 2.0 * unitRoundoff64 * math.Abs(cosR)
 	diff := cosXY - cosR
 	err := cosXYError + cosRError
 	if diff > err {
@@ -684,7 +684,7 @@ func triageCompareSin2Distance(x, y Point, r2 float64) int {
 	// Only valid for distance limits < 90 degrees.
 	sin2XY, sin2XYError := sin2Distance(x, y)
 	sin2R := r2 * (1.0 - 0.25*r2)
-	sin2RError := 3.0 * unitRoundoff64 * sin2R
+	sin2RError := 3.0 * unitRoundoff64 * math.Abs(sin2R)
 	diff := sin2XY - sin2R
 	err := sin2XYError + sin2RError
 	if diff > err {

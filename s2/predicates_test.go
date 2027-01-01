@@ -816,6 +816,17 @@ func TestPredicatesCompareDistanceCoverage(t *testing.T) {
 			wantSign: 0,
 			wantPrec: exactPrecision,
 		},
+		{
+			// Obtuse distance (r2 > 2, cosR < 0) where |cosXY - cosR| = 10 * unitRoundoff64
+			// lies between cosXYError - 2*|cosR|*unitRoundoff64 (9) and
+			// cosXYError + 2*|cosR|*unitRoundoff64 (13).
+			x:        PointFromCoords(1, 0, 0),
+			y:        PointFromCoords(-1, 0, 0),
+			r:        s1.ChordAngleFromSquaredLength(4 - 10*machineEpsilon64),
+			distFunc: triageCompareCosDistance,
+			wantSign: 1,
+			wantPrec: exactPrecision,
+		},
 	}
 
 	for d, test := range tests {
@@ -1221,6 +1232,46 @@ func TestPredicatesCircleEdgeIntersectionOrdering(t *testing.T) {
 			t.Errorf("%d: CircleEdgeIntersectionOrdering(%v, %v, %v, %v, %v, %v( used precision %q, wanted %q",
 				i, test.a, test.b, test.c, test.d, test.m, test.n, actualPrec, test.prec)
 		}
+	}
+}
+
+func TestTriageCompareSin2DistanceNegativeR2(t *testing.T) {
+	p := PointFromCoords(1, 0, 0)
+	u := unitRoundoff64
+	tinyNegR2 := -768 * u * u * u * u
+
+	tests := []struct {
+		name        string
+		r           s1.ChordAngle
+		wantTriage  int
+		wantCompare int
+	}{
+		{
+			name:        "NegativeChordAngle",
+			r:           s1.NegativeChordAngle,
+			wantTriage:  1,
+			wantCompare: 1,
+		},
+		{
+			// For x == y, sin2XY == 0 and sin2XYError == 768*u^4. With r2 == -768*u^4,
+			// diff == sin2XYError, so taking math.Abs(sin2R) keeps sin2RError positive
+			// and makes triage return 0 (indeterminate) instead of subtracting from err.
+			name:        "negative_768_u4",
+			r:           s1.ChordAngle(tinyNegR2),
+			wantTriage:  0,
+			wantCompare: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := triageCompareSin2Distance(p, p, float64(tc.r)); got != tc.wantTriage {
+				t.Errorf("triageCompareSin2Distance(%v, %v, %v) = %d, want %d", p, p, tc.r, got, tc.wantTriage)
+			}
+			if got := CompareDistance(p, p, tc.r); got != tc.wantCompare {
+				t.Errorf("CompareDistance(%v, %v, %v) = %d, want %d", p, p, tc.r, got, tc.wantCompare)
+			}
+		})
 	}
 }
 
