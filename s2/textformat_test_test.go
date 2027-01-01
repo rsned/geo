@@ -163,12 +163,12 @@ func TestTextFormatParsePointRoundtripEdgecases(t *testing.T) {
 		{
 			have:    "91:0",
 			wantPt:  Point{r3.Vector{X: -0.017452406437283473, Y: 0, Z: 0.9998476951563913}},
-			wantStr: "89:-180",
+			wantStr: "89:180",
 		},
 		{
 			have:    "-91:0",
 			wantPt:  Point{r3.Vector{X: -0.017452406437283473, Y: -0, Z: -0.9998476951563913}},
-			wantStr: "-89:-180",
+			wantStr: "-89:180",
 		},
 
 		// The conversion from degrees to radians and back leads to little
@@ -180,7 +180,7 @@ func TestTextFormatParsePointRoundtripEdgecases(t *testing.T) {
 		{
 			have:    "179.99:0",
 			wantPt:  Point{r3.Vector{X: -0.9999999847691292, Y: -0, Z: 0.00017453292431344843}},
-			wantStr: "0.0100000000000064:-180",
+			wantStr: "0.0100000000000064:180",
 		},
 		/*
 			// TODO(roberts): This test output differs between gccgo and 6g in the last significant digit.
@@ -193,7 +193,7 @@ func TestTextFormatParsePointRoundtripEdgecases(t *testing.T) {
 		{
 			have:    "181.0:0",
 			wantPt:  Point{r3.Vector{X: -0.9998476951563913, Y: -0, Z: -0.017452406437283637}},
-			wantStr: "-1.00000000000001:-180",
+			wantStr: "-1.00000000000001:180",
 		},
 		/*
 			// past pole to equator, lng should shift by 180 as well.

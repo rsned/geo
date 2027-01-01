@@ -18,6 +18,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/golang/geo/r3"
 	"github.com/golang/geo/s1"
 )
 
@@ -166,6 +167,45 @@ func TestLatLngApproxEqual(t *testing.T) {
 		if got := test.a.ApproxEqual(test.b); got != test.want {
 			t.Errorf("%v.ApproxEqual(%v) = %t, want %t", test.a, test.b, got, test.want)
 		}
+	}
+}
+
+func TestLatLngNonFiniteAndNegativeZero(t *testing.T) {
+	for _, ll := range []LatLng{
+		{Lat: s1.Angle(math.Inf(1)), Lng: 0},
+		{Lat: s1.Angle(math.Inf(-1)), Lng: 0},
+		{Lat: s1.Angle(math.NaN()), Lng: 0},
+		{Lat: 0, Lng: s1.Angle(math.Inf(1))},
+		{Lat: 0, Lng: s1.Angle(math.Inf(-1))},
+		{Lat: 0, Lng: s1.Angle(math.NaN())},
+	} {
+		if got := ll.Normalized(); got.IsValid() {
+			t.Errorf("%v.Normalized() = %v (valid), want invalid", ll, got)
+		}
+	}
+
+	negZero := math.Copysign(0, -1)
+
+	// Equal points differing only by -0.0 in Y and Z must produce identical
+	// LatLngs with a non-negative latitude sign bit.
+	pPos := Point{r3.Vector{X: -1, Y: 0.0, Z: 0.0}}
+	pNeg := Point{r3.Vector{X: -1, Y: negZero, Z: negZero}}
+	gotPos, gotNeg := LatLngFromPoint(pPos), LatLngFromPoint(pNeg)
+	if gotNeg != gotPos {
+		t.Errorf("LatLngFromPoint(%v) = %v, want %v", pNeg, gotNeg, gotPos)
+	}
+	if math.Signbit(gotNeg.Lat.Radians()) {
+		t.Errorf("math.Signbit(LatLngFromPoint(%v).Lat) = true, want false", pNeg)
+	}
+
+	// Canonicalizing X = -0.0 with Y = +0.0 avoids atan2(+0.0, -0.0) == +pi.
+	polePosX := Point{r3.Vector{X: 0.0, Y: 0.0, Z: 1}}
+	poleNegX := Point{r3.Vector{X: negZero, Y: 0.0, Z: 1}}
+	if got, want := LatLngFromPoint(poleNegX), LatLngFromPoint(polePosX); got != want {
+		t.Errorf("LatLngFromPoint(%v) = %v, want %v", poleNegX, got, want)
+	}
+	if lng := longitude(poleNegX); lng != 0 || math.Signbit(lng.Radians()) {
+		t.Errorf("longitude(%v) = %v (signbit=%t), want +0", poleNegX, lng, math.Signbit(lng.Radians()))
 	}
 }
 

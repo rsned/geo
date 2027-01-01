@@ -44,14 +44,19 @@ func (ll LatLng) IsValid() bool {
 
 // Normalized returns the normalized version of the LatLng,
 // with Lat clamped to [-π/2,π/2] and Lng wrapped in [-π,π].
+// If either coordinate is NaN or infinite, Normalized returns an invalid LatLng.
 func (ll LatLng) Normalized() LatLng {
+	latRad, lngRad := ll.Lat.Radians(), ll.Lng.Radians()
+	if math.IsNaN(latRad) || math.IsInf(latRad, 0) || math.IsNaN(lngRad) || math.IsInf(lngRad, 0) {
+		return LatLng{math.Pi, 2 * math.Pi}
+	}
 	lat := ll.Lat
 	if lat > northPoleLat {
 		lat = northPoleLat
 	} else if lat < southPoleLat {
 		lat = southPoleLat
 	}
-	lng := s1.Angle(math.Remainder(ll.Lng.Radians(), 2*math.Pi)) * s1.Radian
+	lng := s1.Angle(math.Remainder(lngRad, 2*math.Pi)) * s1.Radian
 	return LatLng{lat, lng}
 }
 
@@ -72,11 +77,13 @@ func (ll LatLng) Distance(ll2 LatLng) s1.Angle {
 // functions. Let's see if that's really necessary before exposing the same functionality.
 
 func latitude(p Point) s1.Angle {
-	return s1.Angle(math.Atan2(p.Z, math.Sqrt(float64(p.X*p.X)+float64(p.Y*p.Y)))) * s1.Radian
+	// Adding 0.0 canonicalizes -0.0 to +0.0 so equal points have identical latitudes.
+	return s1.Angle(math.Atan2(p.Z+0.0, math.Sqrt(float64(p.X*p.X)+float64(p.Y*p.Y)))) * s1.Radian
 }
 
 func longitude(p Point) s1.Angle {
-	return s1.Angle(math.Atan2(p.Y, p.X)) * s1.Radian
+	// Adding 0.0 canonicalizes -0.0 to +0.0 so equal points have identical longitudes.
+	return s1.Angle(math.Atan2(p.Y+0.0, p.X+0.0)) * s1.Radian
 }
 
 // PointFromLatLng returns a Point for the given LatLng.
