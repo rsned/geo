@@ -19,6 +19,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r1"
@@ -1368,4 +1369,123 @@ func TestRectDecodePreservesReadError(t *testing.T) {
 			t.Errorf("Rect.Decode(len=%d) modified receiver to %v, want unchanged %v", cutLen, got, wantUnchanged)
 		}
 	}
+}
+
+var benchmarkRectKinds = []string{"normal", "antimeridian", "polar"}
+
+func BenchmarkRectContainsPoint(b *testing.B) {
+	const batchSize = 256
+	for _, kind := range benchmarkRectKinds {
+		b.Run("kind="+kind, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			rects := makeBenchmarkRects(batchSize, kind)
+			pts := make([]Point, batchSize)
+			for i, r := range rects {
+				if i%2 == 0 {
+					// Interior hit so both Lat.Contains and Lng.Contains execute.
+					pts[i] = samplePointFromRect(r, rng)
+				} else {
+					// Same latitude band with random longitude so Lng.Contains executes on misses too.
+					lat := randomUniformFloat64(r.Lat.Lo, r.Lat.Hi, rng)
+					lng := randomUniformFloat64(-math.Pi, math.Pi, rng)
+					pts[i] = PointFromLatLng(LatLng{Lat: s1.Angle(lat), Lng: s1.Angle(lng)})
+				}
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				idx := i & (batchSize - 1)
+				rects[idx].ContainsPoint(pts[idx])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkRectIntersects(b *testing.B) {
+	const batchSize = 256
+	for _, kind := range benchmarkRectKinds {
+		b.Run("kind="+kind, func(b *testing.B) {
+			rects := makeBenchmarkRects(batchSize, kind)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				rects[i&(batchSize-1)].Intersects(rects[(i*7+13)&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkRectUnion(b *testing.B) {
+	const batchSize = 256
+	for _, kind := range benchmarkRectKinds {
+		b.Run("kind="+kind, func(b *testing.B) {
+			rects := makeBenchmarkRects(batchSize, kind)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				rects[i&(batchSize-1)].Union(rects[(i*7+13)&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkRectAddPoint(b *testing.B) {
+	const batchSize = 256
+	for _, kind := range benchmarkRectKinds {
+		b.Run("kind="+kind, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			lls := make([]LatLng, batchSize)
+			for i := range lls {
+				lls[i] = LatLngFromPoint(randomPoint(rng))
+			}
+			rects := makeBenchmarkRects(batchSize, kind)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				rects[i&(batchSize-1)].AddPoint(lls[(i*7+13)&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkRectCapBound(b *testing.B) {
+	const batchSize = 256
+	for _, kind := range benchmarkRectKinds {
+		b.Run("kind="+kind, func(b *testing.B) {
+			rects := makeBenchmarkRects(batchSize, kind)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				rects[i&(batchSize-1)].CapBound()
+				i++
+			}
+		})
+	}
+}
+
+func makeBenchmarkRects(n int, kind string) []Rect {
+	rects := make([]Rect, n)
+	for i := range rects {
+		switch kind {
+		case "antimeridian":
+			loLat := -40.0 + 60.0*float64(i)/float64(n)
+			loLng := 160.0 + 15.0*float64(i)/float64(n)
+			hiLng := -175.0 + 15.0*float64((i*7)%n)/float64(n)
+			rects[i] = rectFromDegrees(loLat, loLng, loLat+10.0, hiLng)
+		case "polar":
+			loLat := 70.0 + 15.0*float64(i)/float64(n)
+			rects[i] = rectFromDegrees(loLat, -180.0, 90.0, 180.0)
+		case "normal":
+			loLat := -60.0 + 100.0*float64(i)/float64(n)
+			loLng := -150.0 + 260.0*float64((i*37)%n)/float64(n)
+			rects[i] = rectFromDegrees(loLat, loLng, loLat+10.0, loLng+15.0)
+		default:
+			panic("unknown benchmark rect kind: " + kind)
+		}
+	}
+	return rects
 }

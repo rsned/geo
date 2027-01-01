@@ -15,6 +15,7 @@
 package s2
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -233,3 +234,39 @@ func TestRectBounderExpandForSubregions(t *testing.T) {
 }
 
 // TODO(roberts): TestRectBounderNearlyIdenticalOrAntipodalPoints(t *testing.T)
+
+func BenchmarkRectBounderAddPoints(b *testing.B) {
+	for _, n := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pts := regularPoints(PointFromLatLng(LatLngFromDegrees(37.42, -122.08)), kmToAngle(50), n)
+			b.ReportAllocs()
+			for b.Loop() {
+				bounder := NewRectBounder()
+				for _, p := range pts {
+					bounder.AddPoint(p)
+				}
+				bounder.RectBound()
+			}
+		})
+	}
+}
+
+func BenchmarkRectBounderAddLatLngAsPoints(b *testing.B) {
+	for _, n := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("vertices=%d", n), func(b *testing.B) {
+			pts := regularPoints(PointFromLatLng(LatLngFromDegrees(37.42, -122.08)), kmToAngle(50), n)
+			lls := make([]LatLng, n)
+			for i, p := range pts {
+				lls[i] = LatLngFromPoint(p)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				bounder := NewRectBounder()
+				for _, ll := range lls {
+					bounder.AddPoint(PointFromLatLng(ll))
+				}
+				bounder.RectBound()
+			}
+		})
+	}
+}

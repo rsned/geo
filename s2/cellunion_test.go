@@ -1284,12 +1284,188 @@ func BenchmarkCellUnionFromDifference(b *testing.B) {
 }
 
 func BenchmarkCellUnionFromRange(b *testing.B) {
-	x := CellIDFromFace(0).ChildBeginAtLevel(MaxLevel)
-	y := CellIDFromFace(5).ChildEndAtLevel(MaxLevel)
+	narrowBase := CellIDFromLatLng(LatLngFromDegrees(37.42, -122.08)).Parent(16)
+	mediumBase := CellIDFromFace(1).ChildBeginAtLevel(12)
+	for _, tc := range []struct {
+		name string
+		x, y CellID
+	}{
+		{
+			name: "narrow",
+			x:    narrowBase.RangeMin(),
+			y:    narrowBase.Advance(8).RangeMax().Next(),
+		},
+		{
+			name: "medium",
+			x:    mediumBase.RangeMin(),
+			y:    mediumBase.Advance(500).RangeMax().Next(),
+		},
+		{
+			name: "full",
+			x:    CellIDFromFace(0).ChildBeginAtLevel(MaxLevel),
+			y:    CellIDFromFace(5).ChildEndAtLevel(MaxLevel),
+		},
+	} {
+		b.Run("span="+tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				CellUnionFromRange(tc.x, tc.y)
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionNormalize(b *testing.B) {
+	for _, size := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("size=%d", size), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			template := makeBenchmarkUnnormalizedCellUnion(size, rng)
+			// Note: includes copying template into work because Normalize mutates in place.
+			work := make(CellUnion, size)
+			b.ReportAllocs()
+			for b.Loop() {
+				work = append(work[:0], template...)
+				work.Normalize()
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionDenormalize(b *testing.B) {
+	for _, size := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("size=%d", size), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			template := makeBenchmarkNormalizedCellUnion(size, rng)
+			b.ReportAllocs()
+			for b.Loop() {
+				work := template
+				work.Denormalize(16, 1)
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionFromIntersection(b *testing.B) {
+	for _, size := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("size=%d", size), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			x := makeBenchmarkNormalizedCellUnion(size, rng)
+			y := make(CellUnion, 0, size)
+			for i := range size {
+				switch i % 4 {
+				case 0:
+					y = append(y, x[i%len(x)])
+				case 1:
+					y = append(y, x[i%len(x)].Children()[i%4])
+				case 2:
+					y = append(y, x[i%len(x)].Parent(13))
+				default:
+					y = append(y, randomCellIDForLevel(14, rng))
+				}
+			}
+			y.Normalize()
+			b.ReportAllocs()
+			for b.Loop() {
+				CellUnionFromIntersection(x, y)
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionIntersects(b *testing.B) {
+	rc := &RegionCoverer{MaxLevel: 16, MaxCells: 64}
+	center := PointFromLatLng(LatLngFromDegrees(37.42, -122.08))
+	nearby := PointFromLatLng(LatLngFromDegrees(37.45, -122.05))
+	far := PointFromLatLng(LatLngFromDegrees(-33.86, 151.20))
+
+	base := rc.Covering(CapFromCenterAngle(center, kmToAngle(20)))
+	for _, tc := range []struct {
+		name  string
+		other CellUnion
+	}{
+		{name: "disjoint", other: rc.Covering(CapFromCenterAngle(far, kmToAngle(20)))},
+		{name: "partial", other: rc.Covering(CapFromCenterAngle(nearby, kmToAngle(20)))},
+		{name: "nested", other: rc.Covering(CapFromCenterAngle(center, kmToAngle(5)))},
+	} {
+		b.Run("overlap="+tc.name, func(b *testing.B) {
+			other := tc.other
+			b.ReportAllocs()
+			for b.Loop() {
+				base.Intersects(other)
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionContainsCellID(b *testing.B) {
+	const batchSize = 256
+	for _, size := range []int{10, 100, 1000} {
+		b.Run(fmt.Sprintf("size=%d", size), func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			cu := makeBenchmarkNormalizedCellUnion(size, rng)
+			queries := make([]CellID, batchSize)
+			for i := range queries {
+				if i%2 == 0 {
+					// Mix ~50% descendant hits from cu with ~50% random misses.
+					parent := cu[i%len(cu)]
+					targetLevel := min(parent.Level()+4, MaxLevel)
+					queries[i] = parent.ChildBeginAtLevel(targetLevel)
+				} else {
+					queries[i] = randomCellIDForLevel(rng.Intn(MaxLevel+1), rng)
+				}
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				cu.ContainsCellID(queries[i&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCellUnionExpandByRadius(b *testing.B) {
+	rc := &RegionCoverer{MaxLevel: 14, MaxCells: 32}
+	template := rc.Covering(CapFromCenterAngle(PointFromLatLng(LatLngFromDegrees(37.42, -122.08)), kmToAngle(10)))
+	radius := kmToAngle(2)
 	b.ReportAllocs()
 	for b.Loop() {
-		CellUnionFromRange(x, y)
+		work := template
+		work.ExpandByRadius(radius, 2)
 	}
+}
+
+// makeBenchmarkUnnormalizedCellUnion builds an unsorted CellUnion of length
+// size containing a mix of 4-sibling groups, duplicates, and distinct level-14
+// cells so Normalize exercises sorting, deduplication, and sibling collapsing.
+func makeBenchmarkUnnormalizedCellUnion(size int, rng *rand.Rand) CellUnion {
+	cu := make(CellUnion, 0, size)
+	siblingGroups := size / 16
+	for range siblingGroups {
+		parent := randomCellIDForLevel(13, rng)
+		children := parent.Children()
+		cu = append(cu, children[:]...)
+	}
+	dupCount := size / 4
+	for len(cu) < size-dupCount {
+		cu = append(cu, randomCellIDForLevel(14, rng))
+	}
+	baseLen := len(cu)
+	for len(cu) < size {
+		cu = append(cu, cu[rng.Intn(baseLen)])
+	}
+	rng.Shuffle(len(cu), func(i, j int) { cu[i], cu[j] = cu[j], cu[i] })
+	return cu
+}
+
+func makeBenchmarkNormalizedCellUnion(size int, rng *rand.Rand) CellUnion {
+	cu := make(CellUnion, size)
+	for i := range cu {
+		// Use level 14 so large unions do not collapse down to face cells.
+		cu[i] = randomCellIDForLevel(14, rng)
+	}
+	cu.Normalize()
+	return cu
 }
 
 func TestCellUnionDecodeTruncatedMaxCellsBoundedAlloc(t *testing.T) {

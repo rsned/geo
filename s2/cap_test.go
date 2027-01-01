@@ -19,6 +19,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -860,4 +861,124 @@ func TestCapDecodeRoundTrip(t *testing.T) {
 			}
 		})
 	}
+}
+
+func BenchmarkCapIntersectsCell(b *testing.B) {
+	const batchSize = 256
+	for _, tc := range makeBenchmarkCaps() {
+		b.Run("kind="+tc.name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			c := tc.cap
+			cells := makeBenchmarkCapCells(batchSize, c, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				c.IntersectsCell(cells[i&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCapContainsCell(b *testing.B) {
+	const batchSize = 256
+	for _, tc := range makeBenchmarkCaps() {
+		b.Run("kind="+tc.name, func(b *testing.B) {
+			rng := rand.New(rand.NewSource(1))
+			c := tc.cap
+			cells := makeBenchmarkCapCells(batchSize, c, rng)
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				c.ContainsCell(cells[i&(batchSize-1)])
+				i++
+			}
+		})
+	}
+}
+
+func BenchmarkCapUnion(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	caps := make([]Cap, batchSize)
+	for i := range caps {
+		caps[i] = CapFromCenterAngle(randomPoint(rng), kmToAngle(float64(1+i%500)))
+	}
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		caps[i&(batchSize-1)].Union(caps[(i*7+13)&(batchSize-1)])
+		i++
+	}
+}
+
+func BenchmarkCapRectBound(b *testing.B) {
+	for _, tc := range makeBenchmarkCaps() {
+		b.Run("kind="+tc.name, func(b *testing.B) {
+			c := tc.cap
+			b.ReportAllocs()
+			for b.Loop() {
+				c.RectBound()
+			}
+		})
+	}
+}
+
+func BenchmarkCapAddPoint(b *testing.B) {
+	const batchSize = 256
+	rng := rand.New(rand.NewSource(1))
+	pts := make([]Point, batchSize)
+	for i := range pts {
+		pts[i] = randomPoint(rng)
+	}
+	base := CapFromCenterAngle(pts[0], kmToAngle(10))
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		base.AddPoint(pts[i&(batchSize-1)])
+		i++
+	}
+}
+
+func makeBenchmarkCaps() []struct {
+	name string
+	cap  Cap
+} {
+	center := PointFromLatLng(LatLngFromDegrees(37.42, -122.08))
+	return []struct {
+		name string
+		cap  Cap
+	}{
+		{name: "empty", cap: EmptyCap()},
+		{name: "full", cap: FullCap()},
+		{name: "small", cap: CapFromCenterAngle(center, kmToAngle(10))},
+		{name: "bulging", cap: CapFromCenterAngle(PointFromCoords(1, 0, 0), 50*s1.Degree)},
+		{name: "hemisphere", cap: CapFromCenterAngle(center, 90*s1.Degree)},
+	}
+}
+
+// makeBenchmarkCapCells builds cells concentrated near c's interior and
+// boundary (mixed with global cells) so IntersectsCell and ContainsCell
+// exercise both hit and miss paths instead of trivially rejecting every cell.
+func makeBenchmarkCapCells(n int, c Cap, rng *rand.Rand) []Cell {
+	cells := make([]Cell, n)
+	if c.IsEmpty() || c.IsFull() {
+		for i := range cells {
+			cells[i] = CellFromCellID(randomCellIDForLevel(i%16, rng))
+		}
+		return cells
+	}
+	radius := c.Radius()
+	baseLevel := MinWidthMetric.MaxLevel(radius.Radians())
+	sampleCap := CapFromCenterAngle(c.Center(), s1.Angle(math.Min(math.Pi, radius.Radians()*1.5)))
+	for i := range cells {
+		level := min(max(baseLevel-1+(i%5), 0), MaxLevel)
+		if i%4 == 3 {
+			cells[i] = CellFromCellID(randomCellIDForLevel(level, rng))
+		} else {
+			pt := samplePointFromCap(sampleCap, rng)
+			cells[i] = CellFromCellID(cellIDFromPoint(pt).Parent(level))
+		}
+	}
+	return cells
 }
