@@ -105,3 +105,48 @@ func TestMetricSizeRelations(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricBoundaryValues(t *testing.T) {
+	metrics := []struct {
+		name   string
+		metric Metric
+	}{
+		{name: "MinWidthMetric", metric: MinWidthMetric},
+		{name: "MaxDiagMetric", metric: MaxDiagMetric},
+		{name: "MinAreaMetric", metric: MinAreaMetric},
+		{name: "MaxAreaMetric", metric: MaxAreaMetric},
+	}
+
+	cases := []struct {
+		name string
+		val  float64
+		want int
+	}{
+		{name: "pos_zero", val: 0, want: MaxLevel},
+		{name: "neg_zero", val: math.Copysign(0, -1), want: MaxLevel},
+		{name: "neg_one", val: -1, want: MaxLevel},
+		{name: "neg_inf", val: math.Inf(-1), want: MaxLevel},
+		{name: "smallest_nonzero", val: math.SmallestNonzeroFloat64, want: MaxLevel},
+		{name: "nan", val: math.NaN(), want: MaxLevel},
+		{name: "pos_inf", val: math.Inf(1), want: 0},
+		{name: "max_float64", val: math.MaxFloat64, want: 0},
+	}
+
+	for _, m := range metrics {
+		t.Run(m.name, func(t *testing.T) {
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					if got := m.metric.MinLevel(tc.val); got != tc.want {
+						t.Errorf("%s.MinLevel(%v) = %d, want %d", m.name, tc.val, got, tc.want)
+					}
+					if got := m.metric.MaxLevel(tc.val); got != tc.want {
+						t.Errorf("%s.MaxLevel(%v) = %d, want %d", m.name, tc.val, got, tc.want)
+					}
+					if got := m.metric.ClosestLevel(tc.val); got != tc.want {
+						t.Errorf("%s.ClosestLevel(%v) = %d, want %d", m.name, tc.val, got, tc.want)
+					}
+				})
+			}
+		})
+	}
+}

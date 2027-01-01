@@ -118,11 +118,14 @@ func (m Metric) Value(level int) float64 {
 //
 // In C++, this is called GetLevelForMaxValue.
 func (m Metric) MinLevel(val float64) int {
-	if val < 0 {
+	// Catches non-positive values, NaN, and tiny positive values whose
+	// quotient underflows to zero before calling math.Ilogb.
+	q := val / m.Deriv
+	if !(q > 0) {
 		return MaxLevel
 	}
 
-	level := max(min(-(math.Ilogb(val/m.Deriv)>>uint(m.Dim-1)), MaxLevel), 0)
+	level := max(min(-(math.Ilogb(q)>>uint(m.Dim-1)), MaxLevel), 0)
 	return level
 }
 
@@ -134,7 +137,7 @@ func (m Metric) MinLevel(val float64) int {
 //
 // In C++, this is called GetLevelForMinValue.
 func (m Metric) MaxLevel(val float64) int {
-	if val <= 0 {
+	if !(val > 0) {
 		return MaxLevel
 	}
 
