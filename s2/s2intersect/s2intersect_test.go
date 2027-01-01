@@ -15,6 +15,7 @@
 package s2intersect
 
 import (
+	"slices"
 	"sort"
 	"testing"
 
@@ -519,4 +520,109 @@ func TestCellUnionsToOverlaps(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFindDoesNotMutateInput(t *testing.T) {
+	c := s2.CellIDFromFace(0).ChildBeginAtLevel(10)
+	orig := s2.CellUnion{c.Next(), c, c.Next()}
+	cus := []s2.CellUnion{
+		slices.Clone(orig),
+		{c},
+	}
+
+	_ = Find(cus)
+
+	if diff := cmp.Diff(orig, cus[0]); diff != "" {
+		t.Errorf("Find mutated caller's CellUnion (-want +got):\n%s", diff)
+	}
+}
+
+func TestFindManyCoincidingLimits(t *testing.T) {
+	leaf := s2.CellIDFromFace(0).ChildBeginAtLevel(s2.MaxLevel).Next()
+
+	t.Run("60_single_leaf_unions", func(t *testing.T) {
+		const n = 60
+		cus := make([]s2.CellUnion, n)
+		wantIndices := make([]int, n)
+		for i := range n {
+			cus[i] = s2.CellUnion{leaf}
+			wantIndices[i] = i
+		}
+
+		got := Find(cus)
+		want := []Intersection{
+			{
+				Indices:      wantIndices,
+				Intersection: s2.CellUnion{leaf},
+			},
+		}
+		sortIntersections(t, got)
+		sortIntersections(t, want)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Find(60 single-leaf unions at %v) diff (-want +got):\n%s", leaf, diff)
+		}
+	})
+
+	t.Run("abutting_end_and_start_at_same_leaf", func(t *testing.T) {
+		const half = 30
+		cus := make([]s2.CellUnion, 2*half)
+		firstHalf := make([]int, half)
+		secondHalf := make([]int, half)
+		all := make([]int, 2*half)
+		for i := range half {
+			cus[i] = s2.CellUnion{leaf.Prev(), leaf}
+			firstHalf[i] = i
+			all[i] = i
+		}
+		for i := range half {
+			idx := half + i
+			cus[idx] = s2.CellUnion{leaf, leaf.Next()}
+			secondHalf[i] = idx
+			all[idx] = idx
+		}
+
+		got := Find(cus)
+		want := []Intersection{
+			{Indices: firstHalf, Intersection: s2.CellUnion{leaf.Prev()}},
+			{Indices: all, Intersection: s2.CellUnion{leaf}},
+			{Indices: secondHalf, Intersection: s2.CellUnion{leaf.Next()}},
+		}
+		sortIntersections(t, got)
+		sortIntersections(t, want)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Find(abutting unions at %v) diff (-want +got):\n%s", leaf, diff)
+		}
+	})
+}
+
+func TestCollapseLimits(t *testing.T) {
+	leaf := s2.CellIDFromFace(0).ChildBeginAtLevel(s2.MaxLevel)
+
+	t.Run("empty", func(t *testing.T) {
+		if got := collapseLimits(nil); got != nil {
+			t.Errorf("collapseLimits(nil) = %v, want nil", got)
+		}
+	})
+
+	t.Run("sorts_final_group_and_orders_start_before_end", func(t *testing.T) {
+		lims := []*limit{
+			{leaf: leaf, typ: end, indices: []int{5}},
+			{leaf: leaf, typ: start, indices: []int{4}},
+			{leaf: leaf, typ: end, indices: []int{1}},
+			{leaf: leaf, typ: start, indices: []int{2}},
+			{leaf: leaf, typ: end, indices: []int{3}},
+		}
+
+		collapsed := collapseLimits(lims)
+		if len(collapsed) != 2 {
+			t.Fatalf("len(collapseLimits(...)) = %d, want 2 (%+v)", len(collapsed), collapsed)
+		}
+		want := []*limit{
+			{leaf: leaf, typ: start, indices: []int{2, 4}},
+			{leaf: leaf, typ: end, indices: []int{1, 3, 5}},
+		}
+		if diff := cmp.Diff(want, collapsed, cmp.AllowUnexported(limit{})); diff != "" {
+			t.Errorf("collapseLimits diff (-want +got):\n%s", diff)
+		}
+	})
 }

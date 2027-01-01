@@ -27,6 +27,7 @@ package s2intersect
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/golang/geo/s2"
@@ -61,8 +62,9 @@ type Intersection struct {
 // O(max(i log i, c)) for c Cells constituting i intervals on the Hilbert curve
 // (contiguous Cells form a single interval).
 //
-// Find calls Normalize() on all CellUnions, the efficiency of which is not
-// considered in the previous calculations.
+// Find clones and calls Normalize() on each CellUnion without mutating the
+// caller's slices; the efficiency of this is not considered in the previous
+// calculations.
 //
 // Note that returned Intersections are disjoint; Cells are only counted towards
 // the most comprehensive Intersection. For example, the intersection of regions
@@ -104,8 +106,9 @@ func cellUnionsToOverlaps(cus []s2.CellUnion) []overlap {
 	// problem of overlapping intervals on a line (the Hilbert curve).
 	var lims []*limit
 	for i, cu := range cus {
-		cu.Normalize()
-		lims = append(lims, cellUnionToIntervalLimits(cu, i)...)
+		cloned := slices.Clone(cu)
+		cloned.Normalize()
+		lims = append(lims, cellUnionToIntervalLimits(cloned, i)...)
 	}
 	if len(lims) == 0 {
 		return nil
@@ -252,7 +255,7 @@ func collapseLimits(lims []*limit) []*limit {
 		if lI.leaf != lJ.leaf {
 			return lI.leaf < lJ.leaf
 		}
-		return lI.typ == start
+		return lI.typ == start && lJ.typ == end
 	})
 
 	out := []*limit{lims[0]}
@@ -266,6 +269,7 @@ func collapseLimits(lims []*limit) []*limit {
 		last = l
 		out = append(out, l)
 	}
+	sort.Ints(last.indices)
 	return out
 }
 
