@@ -861,3 +861,9 @@ func TestCapDecodeRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestCapCellUnionBoundEmpty(t *testing.T) {
+	if got := EmptyCap().CellUnionBound(); len(got) != 0 {
+		t.Errorf("EmptyCap().CellUnionBound() = %v, want empty", got)
+	}
+}

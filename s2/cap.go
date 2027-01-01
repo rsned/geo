@@ -425,6 +425,10 @@ func (c Cap) CellUnionBound() []CellID {
 	// TODO(roberts): The covering could be made quite a bit tighter by mapping
 	// the cap to a rectangle in (i,j)-space and finding a covering for that.
 
+	if c.IsEmpty() {
+		return nil
+	}
+
 	// Find the maximum level such that the cap contains at most one cell vertex
 	// and such that CellID.AppendVertexNeighbors() can be called.
 	level := MinWidthMetric.MaxLevel(c.Radius().Radians()) - 1
