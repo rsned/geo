@@ -17,9 +17,11 @@ package s2
 import (
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/golang/geo/s1"
+	"github.com/google/go-cmp/cmp"
 )
 
 func perturbAtDistance(distance s1.Angle, a0, b0 Point) Point {
@@ -207,10 +209,7 @@ func testCrossingEdgeQueryAllCrossings(t *testing.T, edges []Edge) {
 
 		// Verify that CrossingTypeInterior returns only the interior crossings.
 		actualCrossings = query.Crossings(a, b, s, CrossingTypeInterior)
-		// TODO(roberts): Move to package "cmp" when s2 can meet the minimum go version.
-		// This will handle the case where one slice is nil and the other is non-nil
-		// but empty as being equivalent more cleanly.
-		if !reflect.DeepEqual(expectedInteriorCrossings, actualCrossings) && (len(actualCrossings) != 0 && len(expectedInteriorCrossings) != 0) {
+		if !slices.Equal(expectedInteriorCrossings, actualCrossings) {
 			t.Errorf("query.Crossings(%v, %v, CrossingTypeInterior) = %v, want %v", a, b, actualCrossings, expectedInteriorCrossings)
 		}
 	}
@@ -220,7 +219,110 @@ func testCrossingEdgeQueryAllCrossings(t *testing.T, edges []Edge) {
 	if numCandidates > 3*numNearbyPairs {
 		t.Errorf("number of candidates should not be dramatically larger than number of nearby pairs. got %v, want < %v", numCandidates, 3*numNearbyPairs)
 	}
+}
 
+func TestCrossingEdgeQuerySingleShapeNonZeroID(t *testing.T) {
+	// Single remaining shape with non-zero ID (after shape 0 is removed) must
+	// not dereference a nil shape 0.
+	index := NewShapeIndex()
+	s0 := Shape(makePolyline("0:0, 0:5"))
+	s1 := Shape(makePolyline("1:0, 1:5"))
+	index.Add(s0)
+	index.Add(s1)
+	index.Remove(s0)
+
+	q := NewCrossingEdgeQuery(index)
+	a, b := parsePoint("0:2"), parsePoint("2:2")
+	got := q.CrossingsEdgeMap(a, b, CrossingTypeAll)
+	want := EdgeMap{s1: {0}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("CrossingsEdgeMap(%v, %v, CrossingTypeAll) diff (-want +got):\n%s", a, b, diff)
+	}
+}
+
+func TestCrossingEdgeQueryUnindexedShape(t *testing.T) {
+	index := NewShapeIndex()
+	index.Add(Shape(makePolyline("0:0, 0:5")))
+	q := NewCrossingEdgeQuery(index)
+	a, b := parsePoint("0:2"), parsePoint("2:2")
+
+	makeLine := func(numEdges int) Shape {
+		pts := make([]Point, numEdges+1)
+		for i := range pts {
+			pts[i] = PointFromLatLng(LatLngFromDegrees(1.0, float64(i)*0.2))
+		}
+		pl := Polyline(pts)
+		return Shape(&pl)
+	}
+
+	tests := []struct {
+		name     string
+		numEdges int
+	}{
+		{name: "small_below_brute_force_threshold", numEdges: 15},
+		{name: "large_above_brute_force_threshold", numEdges: 30},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			unindexed := makeLine(tc.numEdges)
+			if got := q.candidates(a, b, unindexed); got != nil {
+				t.Errorf("candidates(%v, %v, unindexed[%d edges]) = %v, want nil", a, b, tc.numEdges, got)
+			}
+			if got := q.Crossings(a, b, unindexed, CrossingTypeAll); len(got) != 0 {
+				t.Errorf("Crossings(%v, %v, unindexed[%d edges], CrossingTypeAll) = %v, want empty", a, b, tc.numEdges, got)
+			}
+		})
+	}
+}
+
+func TestCrossingEdgeQueryGetCellsReuse(t *testing.T) {
+	index := NewShapeIndex()
+	index.Add(Shape(makePolyline("0:0, 0:5")))
+	q := NewCrossingEdgeQuery(index)
+
+	root := PaddedCellFromCellID(CellIDFromFace(0), 0)
+	a, b := parsePoint("0:2"), parsePoint("2:2")
+	cells1 := slices.Clone(q.getCells(a, b, root))
+	n1 := len(cells1)
+	if n1 == 0 {
+		t.Fatalf("first getCells(%v, %v, %v) returned 0 cells, want > 0", a, b, root.id)
+	}
+
+	cells2 := q.getCells(a, b, root)
+	if len(cells2) != n1 {
+		t.Fatalf("second getCells(%v, %v, %v) returned %d cells, want %d", a, b, root.id, len(cells2), n1)
+	}
+	if !slices.Equal(cells1, cells2) {
+		t.Errorf("second getCells(%v, %v, %v) = %v, want %v", a, b, root.id, cells2, cells1)
+	}
+}
+
+func TestCrossingEdgeQueryGetCellsFaceBoundary(t *testing.T) {
+	// Place a shape intersecting Face 0's (u=1, v=1) corner.
+	index := NewShapeIndex()
+	corner0 := Point{faceUVToXYZ(0, 0.9, 0.9).Normalize()}
+	corner1 := Point{faceUVToXYZ(0, 1.0, 1.0).Normalize()}
+	pl := Polyline{corner0, corner1}
+	index.Add(Shape(&pl))
+	index.Build()
+
+	// Construct an edge lying along u + v = 2 + 0.5*faceClipErrorUVCoord in Face 0's
+	// projection: unpadded ClipToFace misses Face 0, while ClipToPaddedFace with
+	// faceClipErrorUVCoord clips inside the padded face and overlaps root.Bound().
+	eps := 0.5 * faceClipErrorUVCoord
+	a := Point{faceUVToXYZ(0, 1.5, 0.5+eps).Normalize()}
+	b := Point{faceUVToXYZ(0, 0.5+eps, 1.5).Normalize()}
+	if _, _, ok := ClipToFace(a, b, 0); ok {
+		t.Fatalf("ClipToFace(%v, %v, 0) = true, want false so test exercises face padding", a, b)
+	}
+
+	q := NewCrossingEdgeQuery(index)
+	root := PaddedCellFromCellID(CellIDFromFace(0), 0)
+	cells := q.getCells(a, b, root)
+	if len(cells) == 0 {
+		t.Errorf("getCells(%v, %v, %v) returned 0 cells, want > 0 via ClipToPaddedFace", a, b, root.id)
+	}
 }
 
 func TestCrossingEdgeQueryCrossingCandidatesPerturbedCubeEdges(t *testing.T) {

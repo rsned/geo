@@ -120,6 +120,11 @@ func (c *CrossingEdgeQuery) CrossingsEdgeMap(a, b Point, crossType CrossingType)
 // candidates returns a superset of the edges of the given shape that intersect
 // the edge AB.
 func (c *CrossingEdgeQuery) candidates(a, b Point, shape Shape) []int {
+	shapeID := c.index.idForShape(shape)
+	if shapeID < 0 {
+		return nil
+	}
+
 	var edges []int
 
 	// For small loops it is faster to use brute force. The threshold below was
@@ -141,15 +146,6 @@ func (c *CrossingEdgeQuery) candidates(a, b Point, shape Shape) []int {
 	}
 
 	// Gather all the edges that intersect those cells and sort them.
-	// TODO(roberts): Shapes don't track their ID, so we need to range over
-	// the index to find the ID manually.
-	var shapeID int32
-	for k, v := range c.index.shapes {
-		if v == shape {
-			shapeID = k
-		}
-	}
-
 	for _, cell := range c.cells {
 		if cell == nil {
 			continue
@@ -197,7 +193,10 @@ func (c *CrossingEdgeQuery) candidatesEdgeMap(a, b Point) EdgeMap {
 		// Typically this method is called many times, so it is worth checking
 		// whether the edge map is empty or already consists of a single entry for
 		// this shape, and skip clearing edge map in that case.
-		shape := c.index.Shape(0)
+		var shape Shape
+		for _, s := range c.index.shapes {
+			shape = s
+		}
 
 		// Note that we leave the edge map non-empty even if there are no candidates
 		// (i.e., there is a single entry with an empty set of edges).
@@ -232,8 +231,14 @@ func (c *CrossingEdgeQuery) candidatesEdgeMap(a, b Point) EdgeMap {
 
 // getCells returns the set of ShapeIndexCells that might contain edges intersecting
 // the edge AB in the given cell root. This method is used primarily by loop and shapeutil.
+//
+// REQUIRES: root.Padding() == 0.
+// The returned slice is owned by CrossingEdgeQuery and is valid only until the
+// next query call.
 func (c *CrossingEdgeQuery) getCells(a, b Point, root *PaddedCell) []*ShapeIndexCell {
-	aUV, bUV, ok := ClipToFace(a, b, root.id.Face())
+	clear(c.cells)
+	c.cells = c.cells[:0]
+	aUV, bUV, ok := ClipToPaddedFace(a, b, root.id.Face(), faceClipErrorUVCoord)
 	if ok {
 		c.a = aUV
 		c.b = bUV
@@ -252,7 +257,8 @@ func (c *CrossingEdgeQuery) getCells(a, b Point, root *PaddedCell) []*ShapeIndex
 
 // getCellsForEdge populates the cells field to the set of index cells intersected by an edge AB.
 func (c *CrossingEdgeQuery) getCellsForEdge(a, b Point) {
-	c.cells = nil
+	clear(c.cells)
+	c.cells = c.cells[:0]
 
 	segments := FaceSegments(a, b)
 	for _, segment := range segments {
