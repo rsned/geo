@@ -1070,6 +1070,58 @@ func TestCellIDDecodeTruncated(t *testing.T) {
 	}
 }
 
+func TestCellIDSTBoundsAndCenter(t *testing.T) {
+	tests := []struct {
+		id         CellID
+		wantSize   float64
+		wantCenter r2.Point
+		wantBound  r2.Rect
+	}{
+		{
+			id:         CellIDFromFace(0),
+			wantSize:   1.0,
+			wantCenter: r2.Point{X: 0.5, Y: 0.5},
+			wantBound:  r2.RectFromPoints(r2.Point{X: 0, Y: 0}, r2.Point{X: 1, Y: 1}),
+		},
+		{
+			id:         CellIDFromString("0/0"),
+			wantSize:   0.5,
+			wantCenter: r2.Point{X: 0.25, Y: 0.25},
+			wantBound:  r2.RectFromPoints(r2.Point{X: 0, Y: 0}, r2.Point{X: 0.5, Y: 0.5}),
+		},
+		{
+			id:         CellIDFromString("0/1"),
+			wantSize:   0.5,
+			wantCenter: r2.Point{X: 0.25, Y: 0.75},
+			wantBound:  r2.RectFromPoints(r2.Point{X: 0, Y: 0.5}, r2.Point{X: 0.5, Y: 1.0}),
+		},
+		{
+			id:         CellIDFromString("0/2"),
+			wantSize:   0.5,
+			wantCenter: r2.Point{X: 0.75, Y: 0.75},
+			wantBound:  r2.RectFromPoints(r2.Point{X: 0.5, Y: 0.5}, r2.Point{X: 1.0, Y: 1.0}),
+		},
+		{
+			id:         CellIDFromString("0/3"),
+			wantSize:   0.5,
+			wantCenter: r2.Point{X: 0.75, Y: 0.25},
+			wantBound:  r2.RectFromPoints(r2.Point{X: 0.5, Y: 0}, r2.Point{X: 1.0, Y: 0.5}),
+		},
+	}
+
+	for _, tc := range tests {
+		if got := tc.id.sizeST(tc.id.Level()); got != tc.wantSize {
+			t.Errorf("%v.sizeST(%d) = %v, want %v", tc.id, tc.id.Level(), got, tc.wantSize)
+		}
+		if got := tc.id.centerST(); got != tc.wantCenter {
+			t.Errorf("%v.centerST() = %v, want %v", tc.id, got, tc.wantCenter)
+		}
+		if got := tc.id.boundST(); got != tc.wantBound {
+			t.Errorf("%v.boundST() = %v, want %v", tc.id, got, tc.wantBound)
+		}
+	}
+}
+
 func BenchmarkAllNeighbors(b *testing.B) {
 	level := 12
 	ll := LatLngFromDegrees(10.100001, 10.100002)

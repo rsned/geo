@@ -904,6 +904,28 @@ func TestCellDecodeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCellSizeIJAndST(t *testing.T) {
+	tests := []struct {
+		id         CellID
+		wantSizeIJ int
+		wantSizeST float64
+	}{
+		{CellIDFromFace(0), 1 << 30, 1.0},
+		{CellIDFromString("0/0"), 1 << 29, 0.5},
+		{CellIDFromString("0/02"), 1 << 28, 0.25},
+		{CellIDFromFace(0).ChildBeginAtLevel(MaxLevel), 1, math.Ldexp(1, -MaxLevel)},
+	}
+	for _, tc := range tests {
+		c := CellFromCellID(tc.id)
+		if got := c.SizeIJ(); got != tc.wantSizeIJ {
+			t.Errorf("CellFromCellID(%v).SizeIJ() = %d, want %d", tc.id, got, tc.wantSizeIJ)
+		}
+		if got := c.SizeST(); got != tc.wantSizeST {
+			t.Errorf("CellFromCellID(%v).SizeST() = %v, want %v", tc.id, got, tc.wantSizeST)
+		}
+	}
+}
+
 // TODO(rsned): Differences from C++.
 // CellVsLoopRectBound
 // RectBoundIsLargeEnough

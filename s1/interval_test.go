@@ -616,3 +616,20 @@ func TestIntervalProject(t *testing.T) {
 		}
 	}
 }
+
+func TestIntervalInvert(t *testing.T) {
+	tests := []struct {
+		have Interval
+		want Interval
+	}{
+		{Interval{Lo: 0.1, Hi: 0.5}, Interval{Lo: 0.5, Hi: 0.1}},
+		{Interval{Lo: 0.5, Hi: 0.1}, Interval{Lo: 0.1, Hi: 0.5}},
+		{EmptyInterval(), FullInterval()},
+		{FullInterval(), EmptyInterval()},
+	}
+	for _, test := range tests {
+		if got := test.have.Invert(); got != test.want {
+			t.Errorf("%v.Invert() = %v, want %v", test.have, got, test.want)
+		}
+	}
+}

@@ -116,3 +116,60 @@ func TestShapeutilRangeIteratorEmptyIndex(t *testing.T) {
 		t.Errorf("seeking in the range iterator on an empty index beyond itself should hit the end")
 	}
 }
+
+func TestShapeEdgeIDCmp(t *testing.T) {
+	tests := []struct {
+		a, b ShapeEdgeID
+		want int
+	}{
+		{ShapeEdgeID{0, 1}, ShapeEdgeID{0, 1}, 0},
+		{ShapeEdgeID{0, 1}, ShapeEdgeID{0, 2}, -1},
+		{ShapeEdgeID{0, 2}, ShapeEdgeID{0, 1}, 1},
+		{ShapeEdgeID{0, 5}, ShapeEdgeID{1, 0}, -1},
+		{ShapeEdgeID{1, 0}, ShapeEdgeID{0, 5}, 1},
+	}
+	for _, tc := range tests {
+		if got := tc.a.Cmp(tc.b); got != tc.want {
+			t.Errorf("%v.Cmp(%v) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestEdgeHelpers(t *testing.T) {
+	p0 := parsePoint("0:0")
+	p1 := parsePoint("0:1")
+	other := parsePoint("1:1")
+	e := Edge{p0, p1}
+	degen := Edge{p0, p0}
+
+	if got, want := e.Reversed(), (Edge{p1, p0}); got != want {
+		t.Errorf("%v.Reversed() = %v, want %v", e, got, want)
+	}
+	if got := e.IsDegenerate(); got {
+		t.Errorf("%v.IsDegenerate() = %v, want false", e, got)
+	}
+	if got := degen.IsDegenerate(); !got {
+		t.Errorf("%v.IsDegenerate() = %v, want true", degen, got)
+	}
+	if got := e.Incoming(p1); !got {
+		t.Errorf("%v.Incoming(%v) = %v, want true", e, p1, got)
+	}
+	if got := e.Incoming(p0); got {
+		t.Errorf("%v.Incoming(%v) = %v, want false", e, p0, got)
+	}
+	if got := e.Outgoing(p0); !got {
+		t.Errorf("%v.Outgoing(%v) = %v, want true", e, p0, got)
+	}
+	if got := e.Outgoing(p1); got {
+		t.Errorf("%v.Outgoing(%v) = %v, want false", e, p1, got)
+	}
+	if got := e.IncidentOn(p0); !got {
+		t.Errorf("%v.IncidentOn(%v) = %v, want true", e, p0, got)
+	}
+	if got := e.IncidentOn(p1); !got {
+		t.Errorf("%v.IncidentOn(%v) = %v, want true", e, p1, got)
+	}
+	if got := e.IncidentOn(other); got {
+		t.Errorf("%v.IncidentOn(%v) = %v, want false", e, other, got)
+	}
+}

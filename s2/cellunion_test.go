@@ -1343,6 +1343,42 @@ func TestCellUnionDecodeAboveInitialCap(t *testing.T) {
 	}
 }
 
+func TestCellUnionMultiCellAreaAndContainment(t *testing.T) {
+	ids := []CellID{
+		CellIDFromString("1/0123"),
+		CellIDFromString("2/12"),
+		CellIDFromString("4/3210"),
+	}
+	cu := CellUnion(append([]CellID(nil), ids...))
+	cu.Normalize()
+
+	var wantExact, wantAvg float64
+	for _, id := range ids {
+		wantExact += CellFromCellID(id).ExactArea()
+		wantAvg += AvgAreaMetric.Value(id.Level())
+	}
+
+	if got := cu.ExactArea(); math.Abs(got-wantExact) > 1e-15 {
+		t.Errorf("%v.ExactArea() = %v, want %v", cu, got, wantExact)
+	}
+	if got := cu.AverageArea(); math.Abs(got-wantAvg) > 1e-15 {
+		t.Errorf("%v.AverageArea() = %v, want %v", cu, got, wantAvg)
+	}
+
+	for _, id := range ids {
+		p := id.Point()
+		if got := cu.ContainsPoint(p); !got {
+			t.Errorf("%v.ContainsPoint(%v) = %v, want true", cu, p, got)
+		}
+	}
+	for _, face := range []int{0, 3, 5} {
+		p := CellIDFromFace(face).Point()
+		if got := cu.ContainsPoint(p); got {
+			t.Errorf("%v.ContainsPoint(%v) = %v, want false", cu, p, got)
+		}
+	}
+}
+
 // go test -fuzz=FuzzDecodeCellUnion github.com/golang/geo/s2
 func FuzzDecodeCellUnion(f *testing.F) {
 	cu := CellUnion([]CellID{

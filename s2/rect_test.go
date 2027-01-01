@@ -1369,3 +1369,33 @@ func TestRectDecodePreservesReadError(t *testing.T) {
 		}
 	}
 }
+
+func TestRectHausdorffDistance(t *testing.T) {
+	eqShort := rectFromDegrees(0, 0, 0, 10)
+	eqLong := rectFromDegrees(0, 0, 0, 25)
+	meridianA := rectFromDegrees(0, 0, 10, 0)
+	meridianB := rectFromDegrees(20, 0, 30, 0)
+
+	tests := []struct {
+		name string
+		a, b Rect
+		want s1.Angle
+	}{
+		{"identical", eqShort, eqShort, 0},
+		{"nested_equator", eqShort, eqLong, 15 * s1.Degree},
+		{"disjoint_meridian", meridianA, meridianB, 20 * s1.Degree},
+		{"both_empty", EmptyRect(), EmptyRect(), 0},
+		{"one_empty", eqShort, EmptyRect(), math.Pi * s1.Radian},
+	}
+
+	for _, tc := range tests {
+		gotAB := tc.a.HausdorffDistance(tc.b)
+		gotBA := tc.b.HausdorffDistance(tc.a)
+		if !float64Near(float64(gotAB), float64(tc.want), 1e-12) {
+			t.Errorf("%s: %v.HausdorffDistance(%v) = %v, want %v", tc.name, tc.a, tc.b, gotAB, tc.want)
+		}
+		if gotAB != gotBA {
+			t.Errorf("%s: HausdorffDistance symmetry mismatch: (%v, %v) = %v, reversed = %v", tc.name, tc.a, tc.b, gotAB, gotBA)
+		}
+	}
+}

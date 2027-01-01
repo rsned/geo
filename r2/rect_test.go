@@ -472,3 +472,19 @@ func TestExpandedEqual(t *testing.T) {
 		}
 	}
 }
+
+func TestRectHi(t *testing.T) {
+	tests := []struct {
+		rect Rect
+		want Point
+	}{
+		{RectFromPoints(Point{1, 2}, Point{3, 4}), Point{3, 4}},
+		{RectFromPoints(Point{-5, 7}), Point{-5, 7}},
+		{RectFromPoints(Point{-2, 10}, Point{4, -3}), Point{4, 10}},
+	}
+	for _, test := range tests {
+		if got := test.rect.Hi(); got != test.want {
+			t.Errorf("%v.Hi() = %v, want %v", test.rect, got, test.want)
+		}
+	}
+}

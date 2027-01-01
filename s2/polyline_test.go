@@ -848,6 +848,62 @@ func TestPolylineEncodeCompressedGolden(t *testing.T) {
 //    MatchStartsAtDuplicatedLastVertex
 //    EmptyPolylines
 
+func TestPolylineEqual(t *testing.T) {
+	pl1 := makePolyline("0:0, 0:10, 10:10")
+	pl2 := makePolyline("0:0, 0:10, 10:10")
+	plShort := makePolyline("0:0, 0:5")
+	plDiff := makePolyline("0:0, 0:10, 10:11")
+	empty1 := &Polyline{}
+	empty2 := &Polyline{}
+
+	tests := []struct {
+		name string
+		a, b *Polyline
+		want bool
+	}{
+		{"identical", pl1, pl2, true},
+		{"different_length", pl1, plShort, false},
+		{"different_vertex", pl1, plDiff, false},
+		{"both_empty", empty1, empty2, true},
+		{"empty_and_non_empty", empty1, pl1, false},
+	}
+	for _, tc := range tests {
+		if got := tc.a.Equal(tc.b); got != tc.want {
+			t.Errorf("%s: Equal() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPolylineRegionAndChainPosition(t *testing.T) {
+	pl := makePolyline("0:0, 0:10, 10:10")
+	capBound := pl.CapBound()
+	unionBound := CellUnion(pl.CellUnionBound())
+	unionBound.Normalize()
+
+	for _, pt := range *pl {
+		if got := capBound.ContainsPoint(pt); !got {
+			t.Errorf("pl.CapBound().ContainsPoint(%v) = %v, want true", pt, got)
+		}
+		if got := unionBound.ContainsPoint(pt); !got {
+			t.Errorf("pl.CellUnionBound().ContainsPoint(%v) = %v, want true", pt, got)
+		}
+	}
+
+	mid := parsePoint("0:5")
+	if got := pl.ContainsCell(CellFromPoint(mid)); got {
+		t.Errorf("pl.ContainsCell(%v) = %v, want false", CellFromPoint(mid).ID(), got)
+	}
+	if got := pl.ContainsPoint(mid); got {
+		t.Errorf("pl.ContainsPoint(%v) = %v, want false", mid, got)
+	}
+	for e := range pl.NumEdges() {
+		want := ChainPosition{ChainID: 0, Offset: e}
+		if got := pl.ChainPosition(e); got != want {
+			t.Errorf("pl.ChainPosition(%d) = %+v, want %+v", e, got, want)
+		}
+	}
+}
+
 // go test -fuzz=FuzzDecodePolyline github.com/golang/geo/s2
 func FuzzDecodePolyline(f *testing.F) {
 	p := PolylineFromLatLngs([]LatLng{

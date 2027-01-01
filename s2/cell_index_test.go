@@ -338,6 +338,33 @@ func TestCellIndexRandomCellUnions(t *testing.T) {
 	cellIndexQuadraticValidate(t, "Random Cell Unions", index, nil)
 }
 
+func TestCellIndexContentsIteratorClear(t *testing.T) {
+	id := CellIDFromString("1/0123")
+	ci := &CellIndex{}
+	ci.Add(id, 42)
+	ci.Build()
+
+	rit := NewCellIndexNonEmptyRangeIterator(ci)
+	rit.Begin()
+	cit := NewCellIndexContentsIterator(ci)
+	cit.StartUnion(rit)
+
+	if cit.Done() {
+		t.Fatalf("ContentsIterator.Done() = true before Clear(), want false")
+	}
+	if got := cit.CellID(); got != id {
+		t.Errorf("ContentsIterator.CellID() = %v, want %v", got, id)
+	}
+	if got := cit.Label(); got != 42 {
+		t.Errorf("ContentsIterator.Label() = %d, want 42", got)
+	}
+
+	cit.Clear()
+	if got := cit.Done(); !got {
+		t.Errorf("ContentsIterator.Done() after Clear() = %v, want true", got)
+	}
+}
+
 // TODO(roberts): Differences from C++
 //
 // Add remainder of TestCellIndexContentsIteratorSuppressesDuplicates
