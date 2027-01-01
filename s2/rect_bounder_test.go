@@ -232,4 +232,18 @@ func TestRectBounderExpandForSubregions(t *testing.T) {
 	}
 }
 
+func TestRectBounderNearlyAntipodalNoNaN(t *testing.T) {
+	// Nearly antipodal points whose norm slightly exceeds 2.0 (within unit
+	// vector tolerance) must not produce NaN from math.Asin.
+	a := Point{r3.Vector{X: 1 + 2*machineEpsilon64, Y: 0, Z: 0}}
+	b := Point{r3.Vector{X: -(1 + 2*machineEpsilon64), Y: 0, Z: 1e-10}}
+	got := rectBoundForPoints(a, b)
+	if math.IsNaN(got.Lat.Lo) || math.IsNaN(got.Lat.Hi) || math.IsNaN(got.Lng.Lo) || math.IsNaN(got.Lng.Hi) {
+		t.Errorf("rectBoundForPoints(%v, %v) = %v, want finite bounds", a, b, got)
+	}
+	if !got.IsValid() {
+		t.Errorf("rectBoundForPoints(%v, %v).IsValid() = false (%v), want true", a, b, got)
+	}
+}
+
 // TODO(roberts): TestRectBounderNearlyIdenticalOrAntipodalPoints(t *testing.T)

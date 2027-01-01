@@ -177,7 +177,8 @@ func (r *RectBounder) AddPoint(b Point) {
 		// be spent getting from A to B; the remainder bounds the round-trip
 		// distance (in latitude) from A or B to the min or max latitude
 		// attained along the edge AB.
-		latBudget := 2 * math.Asin(0.5*(r.a.Sub(b.Vector)).Norm()*math.Sin(maxLat))
+		latBudgetZ := 0.5 * r.a.Sub(b.Vector).Norm() * math.Sin(maxLat)
+		latBudget := 2 * math.Asin(math.Min((1+4*machineEpsilon64)*latBudgetZ, 1.0))
 		maxDelta := 0.5*(latBudget-latAB.Length()) + machineEpsilon64
 
 		// Test whether AB passes through the point of maximum latitude or
