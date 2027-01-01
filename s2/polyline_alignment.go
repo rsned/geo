@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // This library provides code to compute vertex alignments between Polylines.
@@ -498,7 +499,7 @@ func dynamicTimewarp(a, b *Polyline, w *window) *vertexAlignment {
 		}
 	}
 
-	// TODO(rsned): warpPath.reverse
+	slices.Reverse(warpPath)
 	return &vertexAlignment{alignmentCost: costs.cost(), warpPath: warpPath}
 }
 

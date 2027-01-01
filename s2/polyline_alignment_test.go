@@ -441,6 +441,10 @@ func TestPolylineAlignmentExactAlignmentCost(t *testing.T) {
 			t.Errorf("%s: ExactVertexAlignment(%v, %v) = %f, want %f",
 				test.label, a, b, exactAlignment.alignmentCost, bruteCost)
 		}
+		if diff := cmp.Diff(test.wantPath, exactAlignment.warpPath, cmp.AllowUnexported(warpPair{})); diff != "" {
+			t.Errorf("%s: ExactVertexAlignment(%v, %v).warpPath diff (-want +got):\n%s",
+				test.label, a, b, diff)
+		}
 	}
 
 	// TODO(rsned): Add FuzzWithBruteForce to this.
