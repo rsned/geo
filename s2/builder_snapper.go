@@ -194,8 +194,9 @@ func NewCellIDSnapper() CellIDSnapper {
 	}
 }
 
-// CellIDSnapperForLevel returns a snap function at the given level.
+// CellIDSnapperForLevel returns a snap function at the given level (clamped to [0, MaxLevel]).
 func CellIDSnapperForLevel(level int) CellIDSnapper {
+	level = clamp(level, 0, MaxLevel)
 	sf := CellIDSnapper{
 		level: level,
 	}
@@ -359,8 +360,10 @@ type IntLatLngSnapper struct {
 	to         s1.Angle // radians per grid unit
 }
 
-// NewIntLatLngSnapper returns a Snapper with the specified exponent.
+// NewIntLatLngSnapper returns a Snapper with the specified exponent
+// (clamped to [0, 10]).
 func NewIntLatLngSnapper(exponent int) IntLatLngSnapper {
+	exponent = clamp(exponent, minIntSnappingExponent, maxIntSnappingExponent)
 	// Precompute the scale factors needed for snapping. Note that these
 	// calculations need to exactly match the ones in s1.Angle to ensure
 	// that the same Points are generated.

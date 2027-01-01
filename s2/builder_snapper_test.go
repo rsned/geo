@@ -44,6 +44,60 @@ func TestIdentitySnapper(t *testing.T) {
 
 }
 
+func TestCellIDSnapperForLevelClamping(t *testing.T) {
+	tests := []struct {
+		level     int
+		wantLevel int
+	}{
+		{level: -5, wantLevel: 0},
+		{level: -1, wantLevel: 0},
+		{level: 0, wantLevel: 0},
+		{level: MaxLevel, wantLevel: MaxLevel},
+		{level: MaxLevel + 1, wantLevel: MaxLevel},
+		{level: 99, wantLevel: MaxLevel},
+	}
+
+	p := PointFromCoords(1, 2, 3)
+	for _, test := range tests {
+		got := CellIDSnapperForLevel(test.level)
+		want := CellIDSnapperForLevel(test.wantLevel)
+		if got != want {
+			t.Errorf("CellIDSnapperForLevel(%d) = %+v, want %+v", test.level, got, want)
+		}
+		if dist := p.Distance(got.SnapPoint(p)); !(dist <= got.SnapRadius()) {
+			t.Errorf("CellIDSnapperForLevel(%d).SnapPoint(%v) moved by %v, want <= %v",
+				test.level, p, dist, got.SnapRadius())
+		}
+	}
+}
+
+func TestNewIntLatLngSnapperClamping(t *testing.T) {
+	tests := []struct {
+		exponent     int
+		wantExponent int
+	}{
+		{exponent: -1000, wantExponent: 0},
+		{exponent: -1, wantExponent: 0},
+		{exponent: 0, wantExponent: 0},
+		{exponent: 10, wantExponent: 10},
+		{exponent: 11, wantExponent: 10},
+		{exponent: 99, wantExponent: 10},
+	}
+
+	p := PointFromCoords(1, 2, 3)
+	for _, test := range tests {
+		got := NewIntLatLngSnapper(test.exponent)
+		want := NewIntLatLngSnapper(test.wantExponent)
+		if got != want {
+			t.Errorf("NewIntLatLngSnapper(%d) = %+v, want %+v", test.exponent, got, want)
+		}
+		if dist := p.Distance(got.SnapPoint(p)); !(dist <= got.SnapRadius()) {
+			t.Errorf("NewIntLatLngSnapper(%d).SnapPoint(%v) moved by %v, want <= %v",
+				test.exponent, p, dist, got.SnapRadius())
+		}
+	}
+}
+
 func TestCellIDSnapperLevelToFromSnapRadius(t *testing.T) {
 	f := NewCellIDSnapper()
 	for level := 0; level <= MaxLevel; level++ {
