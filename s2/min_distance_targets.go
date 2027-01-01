@@ -29,7 +29,14 @@ func (m minDistance) negative() distance        { return minDistance(s1.Negative
 func (m minDistance) infinity() distance        { return minDistance(s1.InfChordAngle()) }
 func (m minDistance) less(other distance) bool  { return m.chordAngle() < other.chordAngle() }
 func (m minDistance) sub(other distance) distance {
-	return minDistance(m.chordAngle() - other.chordAngle())
+	a, b := m.chordAngle(), other.chordAngle()
+	if a.IsInfinity() || a < 0 || b < 0 {
+		return m
+	}
+	if b.IsInfinity() {
+		return minDistance(0)
+	}
+	return minDistance(a.Sub(b))
 }
 func (m minDistance) chordAngleBound() s1.ChordAngle {
 	return m.chordAngle().Expanded(m.chordAngle().MaxAngleError())

@@ -561,3 +561,75 @@ func TestDistanceTargetMaxShapeIndexTargetVisitContainingShapesEmptyAndFull(t *t
 		t.Errorf("containingShapesForTarget(%v, %q, 5) = %+v, want %+v", emptyTarget, shapeIndexDebugString(index, false), got, want)
 	}
 }
+
+func TestMaxDistanceSub(t *testing.T) {
+	deg := func(d float64) s1.ChordAngle {
+		return s1.ChordAngleFromAngle(s1.Angle(d) * s1.Degree)
+	}
+	tests := []struct {
+		name  string
+		a, b  s1.ChordAngle
+		want  s1.ChordAngle
+		exact bool
+	}{
+		{name: "spherical_add", a: deg(60), b: deg(10), want: deg(70)},
+		{name: "clamp_to_straight", a: deg(120), b: deg(70), want: s1.StraightChordAngle, exact: true},
+		{name: "sub_straight_clamps_to_straight", a: deg(60), b: s1.StraightChordAngle, want: s1.StraightChordAngle, exact: true},
+		{name: "sub_zero", a: deg(60), b: 0, want: deg(60), exact: true},
+		{name: "sub_negative_unchanged", a: deg(60), b: s1.NegativeChordAngle, want: deg(60), exact: true},
+		{name: "sub_inf_returns_straight", a: deg(60), b: s1.InfChordAngle(), want: s1.StraightChordAngle, exact: true},
+		{name: "inf_receiver_unchanged", a: s1.InfChordAngle(), b: deg(10), want: s1.InfChordAngle(), exact: true},
+		{name: "negative_receiver_unchanged", a: s1.NegativeChordAngle, b: deg(10), want: s1.NegativeChordAngle, exact: true},
+		{name: "negative_minus_inf_unchanged", a: s1.NegativeChordAngle, b: s1.InfChordAngle(), want: s1.NegativeChordAngle, exact: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := maxDistance(tc.a).sub(maxDistance(tc.b)).chordAngle()
+			if tc.exact {
+				if got != tc.want {
+					t.Errorf("maxDistance(%v).sub(%v) = %v, want %v", tc.a, tc.b, got, tc.want)
+				}
+				return
+			}
+			if !float64Near(got.Angle().Degrees(), tc.want.Angle().Degrees(), 1e-12) {
+				t.Errorf("maxDistance(%v).sub(%v) = %v (%v deg), want %v (%v deg)",
+					tc.a, tc.b, got, got.Angle().Degrees(), tc.want, tc.want.Angle().Degrees())
+			}
+		})
+	}
+}
+
+func TestMaxDistanceChordAngleBound(t *testing.T) {
+	deg := func(d float64) s1.ChordAngle {
+		return s1.ChordAngleFromAngle(s1.Angle(d) * s1.Degree)
+	}
+	tests := []struct {
+		name  string
+		in    s1.ChordAngle
+		want  s1.ChordAngle
+		exact bool
+	}{
+		{name: "negative", in: s1.NegativeChordAngle, want: s1.InfChordAngle(), exact: true},
+		{name: "zero", in: 0, want: s1.StraightChordAngle, exact: true},
+		{name: "60deg", in: deg(60), want: deg(120)},
+		{name: "straight", in: s1.StraightChordAngle, want: 0, exact: true},
+		{name: "inf", in: s1.InfChordAngle(), want: 0, exact: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := maxDistance(tc.in).chordAngleBound()
+			if tc.exact {
+				if got != tc.want {
+					t.Errorf("maxDistance(%v).chordAngleBound() = %v, want %v", tc.in, got, tc.want)
+				}
+				return
+			}
+			if !float64Near(got.Angle().Degrees(), tc.want.Angle().Degrees(), 1e-12) {
+				t.Errorf("maxDistance(%v).chordAngleBound() = %v (%v deg), want %v (%v deg)",
+					tc.in, got, got.Angle().Degrees(), tc.want, tc.want.Angle().Degrees())
+			}
+		})
+	}
+}

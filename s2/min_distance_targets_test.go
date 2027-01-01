@@ -17,6 +17,8 @@ package s2
 import (
 	"reflect"
 	"testing"
+
+	"github.com/golang/geo/s1"
 )
 
 func TestDistanceTargetMinCellTargetUpdateDistanceToCellWhenEqual(t *testing.T) {
@@ -337,5 +339,43 @@ func TestDistanceTargetMinShapeIndexTargetVisitContainingShapesEmptyAndFull(t *t
 	emptyTarget := NewMinDistanceToShapeIndexTarget(emptyPolygonIndex)
 	if got, want := containingShapesForTarget(emptyTarget, index, 5), []int(nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("containingShapesForTarget(%v, %q, 5) = %+v, want %+v", emptyTarget, shapeIndexDebugString(index, false), got, want)
+	}
+}
+
+func TestMinDistanceSub(t *testing.T) {
+	deg := func(d float64) s1.ChordAngle {
+		return s1.ChordAngleFromAngle(s1.Angle(d) * s1.Degree)
+	}
+	tests := []struct {
+		name  string
+		a, b  s1.ChordAngle
+		want  s1.ChordAngle
+		exact bool
+	}{
+		{name: "spherical_sub", a: deg(60), b: deg(10), want: deg(50)},
+		{name: "clamp_to_zero", a: deg(10), b: deg(60), want: 0, exact: true},
+		{name: "sub_straight_clamps_to_zero", a: deg(60), b: s1.StraightChordAngle, want: 0, exact: true},
+		{name: "sub_zero", a: deg(60), b: 0, want: deg(60), exact: true},
+		{name: "sub_negative_unchanged", a: deg(60), b: s1.NegativeChordAngle, want: deg(60), exact: true},
+		{name: "sub_inf_returns_zero", a: deg(60), b: s1.InfChordAngle(), want: 0, exact: true},
+		{name: "inf_receiver_unchanged", a: s1.InfChordAngle(), b: deg(10), want: s1.InfChordAngle(), exact: true},
+		{name: "inf_minus_inf_unchanged", a: s1.InfChordAngle(), b: s1.InfChordAngle(), want: s1.InfChordAngle(), exact: true},
+		{name: "negative_receiver_unchanged", a: s1.NegativeChordAngle, b: deg(10), want: s1.NegativeChordAngle, exact: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := minDistance(tc.a).sub(minDistance(tc.b)).chordAngle()
+			if tc.exact {
+				if got != tc.want {
+					t.Errorf("minDistance(%v).sub(%v) = %v, want %v", tc.a, tc.b, got, tc.want)
+				}
+				return
+			}
+			if !float64Near(got.Angle().Degrees(), tc.want.Angle().Degrees(), 1e-12) {
+				t.Errorf("minDistance(%v).sub(%v) = %v (%v deg), want %v (%v deg)",
+					tc.a, tc.b, got, got.Angle().Degrees(), tc.want, tc.want.Angle().Degrees())
+			}
+		})
 	}
 }

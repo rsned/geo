@@ -29,11 +29,30 @@ func (m maxDistance) zero() distance            { return maxDistance(s1.Straight
 func (m maxDistance) negative() distance        { return maxDistance(s1.InfChordAngle()) }
 func (m maxDistance) infinity() distance        { return maxDistance(s1.NegativeChordAngle) }
 func (m maxDistance) less(other distance) bool  { return m.chordAngle() > other.chordAngle() }
+
+// sub subtracts a non-negative s1.ChordAngle delta (such as maxError) from the
+// supplementary maxDistance, which increases the underlying chord angle by that
+// delta (clamped to StraightChordAngle). Note that other holds a raw ChordAngle
+// delta rather than a supplementary maxDistance.
 func (m maxDistance) sub(other distance) distance {
-	return maxDistance(m.chordAngle() + other.chordAngle())
+	a, b := m.chordAngle(), other.chordAngle()
+	if a < 0 || a.IsInfinity() || b < 0 {
+		return m
+	}
+	if b.IsInfinity() {
+		return maxDistance(s1.StraightChordAngle)
+	}
+	return maxDistance(a.Add(b))
 }
 func (m maxDistance) chordAngleBound() s1.ChordAngle {
-	return s1.StraightChordAngle - m.chordAngle()
+	a := m.chordAngle()
+	if a < 0 {
+		return s1.InfChordAngle()
+	}
+	if a >= s1.StraightChordAngle {
+		return 0
+	}
+	return s1.StraightChordAngle.Sub(a)
 }
 func (m maxDistance) updateDistance(dist distance) (distance, bool) {
 	if dist.less(m) {
